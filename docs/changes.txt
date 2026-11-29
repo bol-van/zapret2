@@ -377,3 +377,7 @@ v0.9.4.3
 * nfqws2: warn if not last profile is empty
 * zapret-auto: fix non-working stopif
 * zapret-lib: support ipv6 literals in dissect_url
+
+1.0.9
+
+* nfqws2: --interpreter mode

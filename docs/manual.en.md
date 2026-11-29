@@ -30,6 +30,7 @@
   - [Debugging](#debugging)
   - [Virtual machines](#virtual-machines)
   - [Sandbox](#sandbox)
+  - [Interpreter mode](#interpreter-mode)
   - [Calling Lua code](#calling-lua-code)
     - [Passing blobs](#passing-blobs)
     - [In-profile filters](#in-profile-filters)
@@ -646,6 +647,7 @@ General parameters for all versions - nfqws2, dvtws2, winws2.
  --dry-run                                              ; validate command-line parameters and file existence. does not check Lua script correctness!
  --comment=any_text                                     ; any text. ignored
  --intercept=0|1                                        ; allow interception. 0 - no, 1 - yes. If 0 lua-init scripts are executed then process exits. NFQUEUE is not initialized.
+ --interpreter                                          ; Lua interpreter mode. sandbox and interception disabled
  --daemon                                               ; detach from the console (daemonize)
  --chdir[=path]                                         ; change current directory. if no path specified use the executable file directory - EXEDIR
  --pidfile=<filename>                                   ; write PID to a file
@@ -1048,6 +1050,17 @@ Colons and the `%`, `#` symbols at the beginning can be escaped with a backslash
 3. During [timer](#timers) processing.
 
 Both `--lua-init` and `--lua-desync` can be used multiple times. Execution follows the exact order in which they are specified.
+
+## Interpreter mode
+
+The '--interpreter' mode is designed to run arbitrary Lua code without entering the sandbox.
+It automatically cancels interception - the option with interception and without a sandbox is deliberately not provided.
+Changing uid is not performed, all privileged initializations are canceled - sending raw packets is not available.
+
+The interpreter mode is provided to utilize Lua engine to run external scripts without the Lua interpreter external executable.
+It can be useful for any purpose - for example, to implement your own strategy testing scripts.
+You can use 'os.execute' to launch the engine and test tools.
+If nfqws2 is linked dynamically you can load any external Lua modules.
 
 ### Passing blobs
 
