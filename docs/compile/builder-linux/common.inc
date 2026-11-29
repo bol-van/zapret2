@@ -100,7 +100,8 @@ buildenv()
 
 	CPU=
 	CFLAGS_PIC=
-	LDFLAGS_PIE=-static
+	LDFLAGS_PIE=
+	[ "$DYNAMIC" = 1 ] || LDFLAGS_PIE=-static
 	# not all archs support -static-pie. if does not support - it produces dynamic executable
 	# "-static -static-pie" causes segfaults
 	case $1 in
@@ -114,6 +115,7 @@ buildenv()
 			[ "$PIE" = 1 ] && {
 				CFLAGS_PIC=-fPIC
 				LDFLAGS_PIE="-static-pie"
+				[ "$DYNAMIC" = 1 ] && LDFLAGS_PIE=-pie
 			}
 	esac
 }
@@ -211,7 +213,7 @@ ask_target()
 	local d ALL_TARGETS
 	[ "$1" = 1 ] || {
 		if dir_is_not_empty "$TOOLCHAINS"; then
-			for d in "$TOOLCHAINS"/*; do
+			for d in "$TOOLCHAINS/"*; do
 				[ -d "$d" ] && {
 					d="$(basename "$d")"
 					ALL_TARGETS="$ALL_TARGETS $d"
@@ -232,6 +234,14 @@ ask_target()
 	else
 		TGT="$TARGET"
 	fi
+}
+
+kill_children() {
+	local child parent=$1 signal=$2
+	for child in $(pgrep -P "$parent"); do
+		kill_children "$child" $2
+	done
+	kill $signal "$parent" 2>/dev/null
 }
 
 check_toolchains()

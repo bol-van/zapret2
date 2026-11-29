@@ -381,3 +381,5 @@ v0.9.4.3
 1.0.9
 
 * nfqws2: --interpreter mode
+* builder_linux: parallel build of deps
+* builder_linux: DYNAMIC=1 - build with dynamic musl
