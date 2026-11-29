@@ -4258,7 +4258,6 @@ static void lua_sec_harden(void)
 	} bad[] = {
 		{"os","execute",NULL},
 		{"io","popen",NULL},
-		{"package","loadlib",NULL},
 		{"debug", NULL, NULL},
 		{"package", "loaded", "debug"}
 	};
