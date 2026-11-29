@@ -6,7 +6,7 @@ howto steps:
 2. Copy builder-linux folder somewhere and `cd` to that folder
 3. Run get_toolschains.sh. Select required toolchains or ALL.
 4. Run build_deps.sh. Select required architectures or ALL.
-5. Run build_zapret.sh or build_zapret2.sh. Select required architectures or ALL.
+5. Run build_zapret1.sh or build_zapret2.sh. Select required architectures or ALL.
 6. See binaries in `binaries` folder.
 
 To use zlib-ng instead of zlib set ZLIB_NG=1 before running build_deps.sh.
