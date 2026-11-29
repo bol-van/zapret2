@@ -2398,7 +2398,6 @@ int main(int argc, char **argv)
 			bDry = true;
 			break;
 		case IDX_INTERCEPT:
-			// do not allow intercept without sandbox
 			params.intercept = (!optarg || atoi(optarg));
 			break;
 		case IDX_INTERPRETER:
