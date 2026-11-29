@@ -115,9 +115,12 @@ buildenv()
 			[ "$PIE" = 1 ] && {
 				CFLAGS_PIC=-fPIC
 				LDFLAGS_PIE="-static-pie"
-				[ "$DYNAMIC" = 1 ] && LDFLAGS_PIE=-pie
 			}
 	esac
+	[ "$PIE" = 1 -a "$DYNAMIC" = 1 ] && {
+		CFLAGS_PIC=-fPIC
+		LDFLAGS_PIE="-pie"
+	}
 }
 
 buildenv_clear()
