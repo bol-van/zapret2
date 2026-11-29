@@ -4713,7 +4713,7 @@ bool lua_init(void)
 
 	LUA_STACK_GUARD_ENTER(params.L)
 
-	lua_sec_harden();
+	if (!params.no_sandbox) lua_sec_harden();
 	lua_init_blobs();
 	lua_init_const();
 	lua_init_functions();

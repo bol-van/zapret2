@@ -460,7 +460,7 @@ static int nfq_main(void)
 		return 1;
 	}
 
-	if (params.droproot && !droproot(params.uid, params.user, params.gid, params.gid_count) || !dropcaps())
+	if (params.droproot && !droproot(params.uid, params.user, params.gid, params.gid_count) || !params.no_sandbox && !dropcaps())
 		goto err;
 	print_id();
 	if (params.droproot && !test_list_files())
@@ -468,11 +468,14 @@ static int nfq_main(void)
 	if (!lua_test_init_script_files())
 		goto err;
 
-	sec_harden();
+	if (!params.no_sandbox)
+	{
+		sec_harden();
 
-	DLOG_CONDUP("initializing raw sockets bind-fix4=%u bind-fix6=%u\n", params.bind_fix4, params.bind_fix6);
-	if (!rawsend_preinit(params.bind_fix4, params.bind_fix6))
-		goto err;
+		DLOG_CONDUP("initializing raw sockets bind-fix4=%u bind-fix6=%u\n", params.bind_fix4, params.bind_fix6);
+		if (!rawsend_preinit(params.bind_fix4, params.bind_fix6))
+			goto err;
+	}
 
 	if (!params.intercept)
 	{
@@ -493,7 +496,8 @@ static int nfq_main(void)
 		NoInterceptLoop();
 		DLOG_CONDUP("no intercept quit\n");
 		goto exok;
-	}
+	} else if (params.no_sandbox) // safety check
+		goto exok;
 
 	if (!(buf = malloc(NFQ_MAX_RECV_SIZE)) || !(cbdata.mod = malloc(RECONSTRUCT_MAX_SIZE)))
 	{
@@ -683,9 +687,12 @@ static int dvt_main(void)
 		fdmax = (fd[0] > fd[1] ? fd[0] : fd[1]) + 1;
 	}
 
-	DLOG_CONDUP("initializing raw sockets\n");
-	if (!rawsend_preinit(false, false))
-		goto exiterr;
+	if (!params.no_sandbox)
+	{
+		DLOG_CONDUP("initializing raw sockets\n");
+		if (!rawsend_preinit(false, false))
+			goto exiterr;
+	}
 
 	if (params.droproot && !droproot(params.uid, params.user, params.gid, params.gid_count))
 		goto exiterr;
@@ -713,7 +720,8 @@ static int dvt_main(void)
 		NoInterceptLoop();
 		DLOG("no intercept quit\n");
 		goto exitok;
-	}
+	} else if (params.no_sandbox) // safety check
+		goto exitok;
 
 	if (params.daemon) daemonize();
 	if (!write_pidfile(&Fpid)) goto exiterr;
@@ -875,48 +883,54 @@ static int win_main(void)
 		return ERROR_TOO_MANY_OPEN_FILES; // code 4 = The system cannot open the file
 	}
 
-	if (!win_dark_init(&params.ssid_filter, params.ssid_filter_neg, &params.nlm_filter, params.nlm_filter_neg))
+	if (!params.no_sandbox)
 	{
-		DLOG_ERR("win_dark_init failed. win32 error %u (0x%08X)\n", w_win32_error, w_win32_error);
-		res=w_win32_error; goto ex;
-	}
+		if (!win_dark_init(&params.ssid_filter, params.ssid_filter_neg, &params.nlm_filter, params.nlm_filter_neg))
+		{
+			DLOG_ERR("win_dark_init failed. win32 error %u (0x%08X)\n", w_win32_error, w_win32_error);
+			res=w_win32_error; goto ex;
+		}
 
-	if (!(packets = malloc(WINDIVERT_PACKET_BUF_SIZE)) || !(mod = malloc(RECONSTRUCT_MAX_SIZE)))
-	{
-		res=ERROR_NOT_ENOUGH_MEMORY; goto ex;
+		if (!(packets = malloc(WINDIVERT_PACKET_BUF_SIZE)) || !(mod = malloc(RECONSTRUCT_MAX_SIZE)))
+		{
+			res=ERROR_NOT_ENOUGH_MEMORY; goto ex;
+		}
 	}
 
 	catch_signals();
 
 	for (;;)
 	{
-		if (!logical_net_filter_match())
+		if (!params.no_sandbox)
 		{
-			DLOG_CONDUP("logical network is not present. waiting it to appear.\n");
-			do
+			if (!logical_net_filter_match())
 			{
-				if (bQuit)
+				DLOG_CONDUP("logical network is not present. waiting it to appear.\n");
+				do
 				{
-					DLOG("quit requested\n");
-					goto ex;
-				}
-				usleep(500000);
-			} while (!logical_net_filter_match());
-			DLOG_CONDUP("logical network now present\n");
-		}
+					if (bQuit)
+					{
+						DLOG("quit requested\n");
+						goto ex;
+					}
+					usleep(500000);
+				} while (!logical_net_filter_match());
+				DLOG_CONDUP("logical network now present\n");
+			}
 
-		if (!windivert_init(params.windivert_filter,params.wf_priority))
-		{
-			res=w_win32_error; goto ex;
-		}
+			if (!windivert_init(params.windivert_filter,params.wf_priority))
+			{
+				res=w_win32_error; goto ex;
+			}
 
-		DLOG_CONDUP(params.intercept ? "windivert initialized. capture is started.\n" : "windivert initialized\n");
+			DLOG_CONDUP(params.intercept ? "windivert initialized. capture is started.\n" : "windivert initialized\n");
 
-		if (!win_sandbox())
-		{
-			res=w_win32_error;
-			DLOG_ERR("Cannot init Windows sandbox\n");
-			goto ex;
+			if (!win_sandbox())
+			{
+				res=w_win32_error;
+				DLOG_ERR("Cannot init Windows sandbox\n");
+				goto ex;
+			}
 		}
 
 		// init LUA only here because of possible sandbox. no LUA code with high privs
@@ -933,6 +947,8 @@ static int win_main(void)
 			DLOG("no intercept quit\n");
 			goto ex;
 		}
+		else if (params.no_sandbox) // safety check
+			goto ex;
 
 		bt_next = 0;
 		for (id = 0;;)
@@ -1816,6 +1832,7 @@ static void exithelp(void)
 		" --dry-run\t\t\t\t\t\t; verify parameters and exit with code 0 if successful\n"
 		" --comment=any_text\n"
 		" --intercept=0|1\t\t\t\t\t; enable interception. if disabled - run lua-init and exit\n"
+		" --interpreter\t\t\t\t\t\t; Lua interpreter mode. disable sandbox and uid change. implies --intercept=0\n"
 #ifdef __linux__
 		" --qnum=<nfqueue_number>\n"
 #elif defined(BSD)
@@ -1982,6 +1999,7 @@ enum opt_indices {
 	IDX_DEBUG,
 	IDX_DRY_RUN,
 	IDX_INTERCEPT,
+	IDX_INTERPRETER,
 	IDX_FUZZ,
 	IDX_VERSION,
 	IDX_COMMENT,
@@ -2094,6 +2112,7 @@ static const struct option long_options[] = {
 	[IDX_DEBUG] = {"debug", optional_argument, 0, 0},
 	[IDX_DRY_RUN] = {"dry-run", no_argument, 0, 0},
 	[IDX_INTERCEPT] = {"intercept", optional_argument, 0, 0},
+	[IDX_INTERPRETER] = {"interpreter", no_argument, 0, 0},
 	[IDX_FUZZ] = {"fuzz", required_argument, 0, 0},
 	[IDX_VERSION] = {"version", no_argument, 0, 0},
 	[IDX_COMMENT] = {"comment", optional_argument, 0, 0},
@@ -2379,11 +2398,14 @@ int main(int argc, char **argv)
 			bDry = true;
 			break;
 		case IDX_INTERCEPT:
-			params.intercept = !optarg || atoi(optarg);
+			// do not allow intercept without sandbox
+			params.intercept = (!optarg || atoi(optarg));
+			break;
+		case IDX_INTERPRETER:
+			params.no_sandbox = true;
 			break;
 		case IDX_FUZZ:
 			params.fuzz = atoi(optarg);
-			params.intercept = false;
 			break;
 		case IDX_VERSION:
 			exit_clean(0);
@@ -3190,6 +3212,18 @@ fmark_err:
 	cleanup_args(&params);
 #endif
 	argv = NULL; argc = 0;
+
+	// do not allow intercept in no sandbox interpreter mode
+	if (params.no_sandbox)
+	{
+#ifndef __CYGWIN__
+		params.droproot=false;
+#endif
+		params.intercept=false;
+		DLOG_CONDUP("Interpreter mode : sandbox and intercept disabled\n\n");
+	}
+	// no intercept in fuzz mode
+	if (params.fuzz) params.intercept=false;
 
 	if (params.intercept)
 	{
