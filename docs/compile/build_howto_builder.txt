@@ -9,6 +9,10 @@ howto steps:
 5. Run build_zapret1.sh or build_zapret2.sh. Select required architectures or ALL.
 6. See binaries in `binaries` folder.
 
-To use zlib-ng instead of zlib set ZLIB_NG=1 before running build_deps.sh.
-To compile zapret or zapret2 bins with dynamic musl libc set DYNAMIC=1 before running build_zapret{1,2}.sh.
-To compile PIE executables on supported platforms set PIE=1 before running build_deps.sh and build_zapret{1,2}.sh.
+options :
+
+zlib-ng : set ZLIB_NG=1 before running build_deps.sh
+dynamic musl : set DYNAMIC=1 before running build_zapret{1,2}.sh
+pie : set PIE=1 before running build_deps.sh and build_zapret{1,2}.sh
+export lua functions : set LUAEXPORT=1 DYNAMIC=1 before running build_zapret2.sh
+lua module org.connman.dns : run build_spcdns.sh. ./nfqws2 --interpreter --lua-init="require 'org_conman_dns'"
