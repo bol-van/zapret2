@@ -12,7 +12,8 @@ howto steps:
 options :
 
 zlib-ng : set ZLIB_NG=1 before running build_deps.sh
-dynamic musl : set DYNAMIC=1 before running build_zapret{1,2}.sh
-pie : set PIE=1 before running build_deps.sh and build_zapret{1,2}.sh
-export lua functions : set LUAEXPORT=1 DYNAMIC=1 before running build_zapret2.sh
-lua module org.connman.dns : run build_spcdns.sh. ./nfqws2 --interpreter --lua-init="require 'org_conman_dns'"
+dynamic musl : set DYNAMIC=1 before build_zapret{1,2}.sh
+pie : set PIE=1 before build_deps.sh and build_zapret{1,2}.sh
+classic lua : set LUA_JIT=0 before build_zapret2.sh
+export lua functions : set LUAEXPORT=1 DYNAMIC=1 before build_zapret2.sh
+lua module org.connman.dns : run build_spcdns.sh. test: ./nfqws2 --interpreter --lua-init="require 'org_conman_dns'"

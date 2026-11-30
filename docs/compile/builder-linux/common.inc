@@ -101,34 +101,46 @@ buildenv()
 	CPU=
 	CFLAGS_PIC=
 	LDFLAGS_PIE=
-	[ "$DYNAMIC" = 1 ] || LDFLAGS_PIE=-static
-	# not all archs support -static-pie. if does not support - it produces dynamic executable
-	# "-static -static-pie" causes segfaults
+
+	[ "$PIE" = 1 ] && CFLAGS_PIC=-fPIC
+
+	if [ "$DYNAMIC" = 1 ]; then
+		[ "$PIE" = 1 ] && LDFLAGS_PIE="-pie"
+	else
+		LDFLAGS_PIE=-static
+		if [ "$EXEFILE" = 1 ]; then
+			case $1 in
+				mips*|armv6-*)
+					# not all archs support -static-pie. if does not support - it produces dynamic executable
+					# "-static -static-pie" causes segfaults
+					;;
+				*)
+					[ "$PIE" = 1 ] && LDFLAGS_PIE="-static-pie"
+			esac
+		else
+			# allow static pie for libs
+			[ "$PIE" = 1 ] && LDFLAGS_PIE="-static-pie"
+		fi
+	fi
+
 	case $1 in
 		armv6-*)
 			CPU="-mthumb -msoft-float"
 			CFLAGS="$CPU $CFLAGS"
 			;;
-		mips*)
-			;;
-		*)
-			[ "$PIE" = 1 ] && {
-				CFLAGS_PIC=-fPIC
-				LDFLAGS_PIE="-static-pie"
-			}
 	esac
-	[ "$PIE" = 1 -a "$DYNAMIC" = 1 ] && {
-		CFLAGS_PIC=-fPIC
-		LDFLAGS_PIE="-pie"
-	}
 
-	LUA_JIT=0
+	[ -z "$LUA_JIT_OVERRIDE" -a -n "$LUA_JIT" ] && LUA_JIT_OVERRIDE=$LUA_JIT
 	LCFLAGS="-I${STAGING_DIR}/include/lua${LUA_VER}"
 	LLIB="-L${STAGING_DIR}/lib -llua"
-	target_has_luajit $1 && {
-		LUA_JIT=1
-		LCFLAGS="-I${STAGING_DIR}/include/luajit-${LUAJIT_VER}"
-		LLIB="-L${STAGING_DIR}/lib -lluajit-${LUAJIT_LUA_VER}"
+	# explicit luajit disable ?
+	[ "$LUA_JIT_OVERRIDE" = 0 ] || {
+		LUA_JIT=0
+		target_has_luajit $1 && {
+			LUA_JIT=1
+			LCFLAGS="-I${STAGING_DIR}/include/luajit-${LUAJIT_VER}"
+			LLIB="-L${STAGING_DIR}/lib -lluajit-${LUAJIT_LUA_VER}"
+		}
 	}
 }
 

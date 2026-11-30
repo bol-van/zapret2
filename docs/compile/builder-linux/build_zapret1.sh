@@ -39,7 +39,7 @@ ask_target
 CFLAGS_BASE="$CFLAGS"
 for t in $TGT; do
 	CFLAGS="$CFLAGS_BASE $MINSIZE"
-	buildenv $t
+	EXEFILE=1 buildenv $t
 
 	translate_target $t || {
 		echo COULD NOT TRANSLATE TARGET $t TO BIN DIR
