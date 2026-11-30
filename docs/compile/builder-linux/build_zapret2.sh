@@ -38,7 +38,7 @@ ask_target
 
 CFLAGS_BASE="$CFLAGS"
 for t in $TGT; do
-        CFLAGS="$CFLAGS_BASE"
+	CFLAGS="$CFLAGS_BASE"
 	buildenv $t
 
 	translate_target $t || {

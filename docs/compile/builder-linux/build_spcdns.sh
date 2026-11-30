@@ -36,8 +36,9 @@ ask_target
 [ -d "$ZBIN" ] || mkdir -p "$ZBIN"
 
 CFLAGS_BASE="$CFLAGS"
+DYNAMIC=1
 for t in $TGT; do
-        CFLAGS="$CFLAGS_BASE"
+	CFLAGS="$CFLAGS_BASE"
 	buildenv $t
 
 	translate_target $t || {
