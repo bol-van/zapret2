@@ -29,7 +29,7 @@ SRC_FILES = *.c crypto/*.c
 SRC_FILES_ANDROID = $(SRC_FILES) andr/*.c
 
 ifeq ($(LUAEXPORT),1)
- LDFLAGS_LUAEXPORT = -Wl,--dynamic-list=luaexport.txt
+ LDFLAGS_LUAEXPORT = -fvisibility=hidden -Wl,--dynamic-list=luaexport.txt
 else
  LDFLAGS_LUAEXPORT =
 endif
