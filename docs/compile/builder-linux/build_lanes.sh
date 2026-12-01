@@ -60,9 +60,8 @@ for t in $TGT; do
 	make clean
 	make -j $(nproc) CC="$CXX -std=c++20" LD=$LD STRIP=$STRIP CFLAGS="-fPIC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LUA_LIBS="-s -shared" LUA_FLAGS=
 
-	SO="$ZBASE/$MDIR/src/lanes_core.so"
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
-	cp "$SO" "$ZBIN/$ZBINTARGET"
+	cp "$ZBASE/$MDIR/src/lanes_core.so" "$ZBASE/$MDIR/src/lanes.lua" "$ZBIN/$ZBINTARGET"
 
 	popd
 
