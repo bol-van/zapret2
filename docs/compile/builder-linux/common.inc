@@ -7,11 +7,8 @@ TOOLCHAINS="$EXEDIR/toolchain"
 DEPS="$EXEDIR/deps"
 STAGE="$EXEDIR/staging"
 OPTIMIZE=${OPTIMIZE:--Oz}
-#MINSIZE="${MINSIZE:--flto=auto -ffunction-sections -fdata-sections}"
-MINSIZE="${MINSIZE:--ffunction-sections -fdata-sections}"
+MINSIZE="${MINSIZE:--flto=auto -ffunction-sections -fdata-sections}"
 LDMINSIZE="${LDMINSIZE:--Wl,--gc-sections -flto=auto}"
-#CFLAGS=""
-LDFLAGS="-lgcc_eh $LDFLAGS"
 # PIE makes ASLR working but adds 5% to size
 # PIE does not work for arm32 and all mips
 PIE=${PIE:-0}
@@ -83,6 +80,7 @@ buildenv()
 
 	export TARGET=$1
 	export CC=$TARGET-gcc
+	export CXX=$TARGET-g++
 	export LD=$TARGET-ld
 	export AR=$TARGET-ar
 	export NM=$TARGET-nm
@@ -105,7 +103,7 @@ buildenv()
 	[ "$PIE" = 1 ] && CFLAGS_PIC=-fPIC
 
 	if [ "$DYNAMIC" = 1 ]; then
-		[ "$PIE" = 1 ] && LDFLAGS_PIE="-pie"
+		[ "$PIE" = 1 -a "$EXEFILE" = 1 ] && LDFLAGS_PIE="-pie"
 	else
 		LDFLAGS_PIE=-static
 		if [ "$EXEFILE" = 1 ]; then
@@ -117,9 +115,6 @@ buildenv()
 				*)
 					[ "$PIE" = 1 ] && LDFLAGS_PIE="-static-pie"
 			esac
-		else
-			# allow static pie for libs
-			[ "$PIE" = 1 ] && LDFLAGS_PIE="-static-pie"
 		fi
 	fi
 

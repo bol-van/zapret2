@@ -16,6 +16,15 @@ patch_lanes()
 	echo patching...
 	# we compile luajit without FFI
 	sed -i '/{ LUA_FFILIBNAME, luaopen_ffi },/d' src/state.cpp
+
+	cat << 'EOF' > lanes.map
+{
+    global:
+        luaopen_*;
+    local:
+        *;
+};
+EOF
 }
 
 dl_lanes()
@@ -58,7 +67,7 @@ for t in $TGT; do
 	pushd $ZBASE/$MDIR
 
 	make clean
-	make -j $(nproc) CC="$CXX -std=c++20" LD=$LD STRIP=$STRIP CFLAGS="-fPIC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LUA_LIBS="-s -shared" LUA_FLAGS=
+	make -j$nproc CC="$CXX -std=c++20" LD=$LD STRIP=$STRIP CFLAGS="-fPIC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LUA_LIBS="-s -shared $LDMINSIZE -fPIC -Wl,--version-script=../lanes.map" LUA_FLAGS=
 
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
 	cp "$ZBASE/$MDIR/src/lanes_core.so" "$ZBASE/$MDIR/src/lanes.lua" "$ZBIN/$ZBINTARGET"
