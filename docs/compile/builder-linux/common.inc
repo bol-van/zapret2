@@ -100,7 +100,10 @@ buildenv()
 	CFLAGS_PIC=
 	LDFLAGS_PIE=
 
-	[ "$PIE" = 1 ] && CFLAGS_PIC=-fPIC
+	[ "$PIE" = 1 ] && {
+		CFLAGS_PIC=-fPIC
+		[ "$EXEFILE" = 1 ] && CFLAGS_PIC=-fPIE
+	}
 
 	if [ "$DYNAMIC" = 1 ]; then
 		[ "$PIE" = 1 -a "$EXEFILE" = 1 ] && LDFLAGS_PIE="-pie"
