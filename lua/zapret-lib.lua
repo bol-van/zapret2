@@ -164,7 +164,7 @@ function apply_arg_prefix(desync)
 			desync.arg[a] = blob(desync,string.sub(v,2))
 		elseif c=='\\' then
 			c = string.sub(v,2,2);
-			if c=='#' or c=='%' then
+			if c=='#' or c=='%' or c=='-' and string.sub(v,3,3)=='#' then
 				desync.arg[a] = string.sub(v,2)
 			end
 		end

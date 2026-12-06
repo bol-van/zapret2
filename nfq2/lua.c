@@ -1810,7 +1810,7 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 		val = arg->str2 ? arg->str2 : "";
 		if (subst_prefix)
 		{
-			if (val[0]=='\\' && (val[1]=='%' || val[1]=='#'))
+			if (val[0]=='\\' && (val[1]=='%' || val[1]=='#' || val[1]=='-' && val[2]=='#'))
 				// escape char
 				lua_pushf_str(L, var, val+1);
 			else if (val[0]=='%')
