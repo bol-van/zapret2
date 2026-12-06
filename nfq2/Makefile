@@ -3,7 +3,7 @@ PKG_CONFIG ?= pkg-config
 OPTIMIZE ?= -Os
 MINSIZE ?= -flto=auto -ffunction-sections -fdata-sections
 CFLAGS += -std=gnu99 $(OPTIMIZE) $(MINSIZE)
-CFLAGS_PIC = -fPIC
+CFLAGS_PIC = -fPIE
 CFLAGS_LINUX = -Wno-alloc-size-larger-than $(CFLAGS_PIC)
 CFLAGS_SYSTEMD = -DUSE_SYSTEMD
 CFLAGS_BSD = -Wno-address-of-packed-member $(CFLAGS_PIC)
@@ -29,7 +29,7 @@ SRC_FILES = *.c crypto/*.c
 SRC_FILES_ANDROID = $(SRC_FILES) andr/*.c
 
 ifeq ($(LUAEXPORT),1)
- LDFLAGS_LUAEXPORT = -fvisibility=hidden -Wl,--dynamic-list=luaexport.txt
+ LDFLAGS_LUAEXPORT = -Wl,--dynamic-list=luaexport.txt
 else
  LDFLAGS_LUAEXPORT =
 endif
