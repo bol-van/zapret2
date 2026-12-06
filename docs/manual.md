@@ -5166,6 +5166,8 @@ NOTEST_FAKE_FAKED_HTTPS=1 - отмена тестов https 55-fake-faked.sh
 NOTEST_FAKE_HOSTFAKE_HTTP=1 - отмена тестов http 60-fake-hostfake.sh
 NOTEST_FAKE_HOSTFAKE_HTTPS=1 - отмена тестов https 60-fake-hostfake.sh
 NOTEST_QUIC=1 - отмена тестов 90-quic.sh
+NOTEST_WSSIZE=1 - отмена тестов с wssize в TLS 1.2
+PHASE0=0|1|only - управление тестами стратегий нулевой фазы (oob, syndata, wssize, сброс пустого ACK, дубликат SYN с tcp_md5): 1 (по умолчанию) - тестировать все, 0 - пропустить стратегии нулевой фазы, only - тестировать только стратегии нулевой фазы
 ```
 
 #### Тест custom

@@ -5,7 +5,7 @@ pktws_check_http3()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_QUIC" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_QUIC" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	local repeats fake pos fool
 	local PAYLOAD="--payload=quic_initial"

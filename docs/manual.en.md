@@ -4978,6 +4978,8 @@ NOTEST_FAKE_FAKED_HTTPS=1 - disable https 55-fake-faked.sh tests
 NOTEST_FAKE_HOSTFAKE_HTTP=1 - disable http 60-fake-hostfake.sh tests
 NOTEST_FAKE_HOSTFAKE_HTTPS=1 - disable https 60-fake-hostfake.sh tests
 NOTEST_QUIC=1 - disable 90-quic.sh tests
+NOTEST_WSSIZE=1 - disable wssize tests in TLS 1.2
+PHASE0=0|1|only - control phase-0 strategy tests (oob, syndata, wssize, empty ACK drop, SYN MD5 duplicate): 1 (default) - test all, 0 - skip phase-0 strategies, only - test only phase-0 strategies
 ```
 
 #### custom test

@@ -5,7 +5,7 @@ pktws_check_http()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_SEQOVL_HTTP" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_SEQOVL_HTTP" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	local PAYLOAD="--payload=http_req"
 
@@ -76,8 +76,13 @@ pktws_check_https_tls12()
 	# $2 - domain
 
 	[ "$NOTEST_SEQOVL_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$PHASE0" = only -a "$NOTEST_WSSIZE" = 1 ] && { echo "SKIPPED"; return; }
 
-	pktws_seqovl_tests_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	if [ "$PHASE0" != only ]; then
+		pktws_seqovl_tests_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	fi
+
+	[ "$PHASE0" = 0 -o "$NOTEST_WSSIZE" = 1 ] && return
 	pktws_seqovl_tests_tls "$1" "$2" --lua-desync=wssize:wsize=1:scale=6
 }
 
@@ -86,7 +91,7 @@ pktws_check_https_tls13()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_SEQOVL_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_SEQOVL_HTTPS" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	pktws_seqovl_tests_tls "$1" "$2"
 }

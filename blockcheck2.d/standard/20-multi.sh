@@ -32,7 +32,7 @@ pktws_check_http()
 	local splits_http='method+2 midsld method+2,midsld'
 	local PAYLOAD="--payload=http_req"
 
-	[ "$NOTEST_MULTI_HTTP" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_MULTI_HTTP" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	pktws_simple_split_tests "$1" "$2" "$splits_http"
 }
@@ -54,8 +54,13 @@ pktws_check_https_tls12()
 	# $2 - domain
 
 	[ "$NOTEST_MULTI_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$PHASE0" = only -a "$NOTEST_WSSIZE" = 1 ] && { echo "SKIPPED"; return; }
 
-	pktws_check_https_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	if [ "$PHASE0" != only ]; then
+		pktws_check_https_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	fi
+
+	[ "$PHASE0" = 0 -o "$NOTEST_WSSIZE" = 1 ] && return
 
 	# do not use 'need' values obtained with wssize
 	local need_multisplit_save=$need_multisplit need_multidisorder_save=$need_multidisorder
@@ -68,7 +73,7 @@ pktws_check_https_tls13()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_MULTI_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_MULTI_HTTPS" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	pktws_check_https_tls "$1" "$2"
 }
