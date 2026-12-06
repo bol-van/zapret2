@@ -1821,9 +1821,9 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 					goto err;
 				}
 			}
-			else if (val[0]=='#')
+			else if (val[0]=='#' || val[0]=='-' && val[1]=='#')
 			{
-				if (!lua_push_blob(L, idx_desync, val+1))
+				if (!lua_push_blob(L, idx_desync, val+1+(val[0]=='-')))
 				{
 					lua_pop(L,2);
 					goto err;
@@ -1831,7 +1831,7 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 				lua_Integer len = lua_rawlen(L, -1);
 				lua_pop(L,1);
 				lua_pushstring(L, var);
-				lua_pushinteger(L, len);
+				lua_pushinteger(L, val[0]=='-' ? -len : len);
 				lua_tostring(L,-1); // force string type in arg
 				lua_rawset(L,-3);
 			}
