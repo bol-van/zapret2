@@ -50,6 +50,7 @@ for t in $TGT; do
 
 	echo compiling utf8 for $TARGET
 	$CC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE -fPIC -shared -nostdlib -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS *.c -s -o lua-utf8.so
+	mkdir -p "$ZBIN/$ZBINTARGET"
 	cp lua-utf8.so "$ZBIN/$ZBINTARGET"
 
 	popd >/dev/null
