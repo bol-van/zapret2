@@ -1046,6 +1046,7 @@ This starts with the function name, followed by arguments and their values separ
 Two types of automatic substitutions are implemented on the C side:
 `%var` substitutes the value of the variable `desync.var` or `var` if the former is missing.
 `#var` substitutes the length of the variable `desync.var` or `var` if the former is missing.
+`-#var` substitutes negated length of the variable `desync.var` or `var` if the former is missing.
 Colons and the `%`, `#` symbols at the beginning can be escaped with a backslash `\`.
 3. During [timer](#timers) processing.
 
