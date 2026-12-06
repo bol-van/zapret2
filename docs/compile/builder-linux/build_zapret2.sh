@@ -46,7 +46,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$ZDIR
+	pushd $ZBASE/$ZDIR >/dev/null
 
 	make clean
 	CFLAGS="-I$STAGING_DIR/include $CFLAGS" \
@@ -56,7 +56,7 @@ for t in $TGT; do
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
 	cp -f binaries/my/* "$ZBIN/$ZBINTARGET"
 
-	popd
+	popd >/dev/null
 
 	buildenv_clear
 done

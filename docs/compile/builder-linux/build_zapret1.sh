@@ -46,7 +46,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$ZDIR
+	pushd $ZBASE/$ZDIR >/dev/null
 
 	make clean
 	OPTIMIZE=$OPTIMIZE \
@@ -57,7 +57,7 @@ for t in $TGT; do
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
 	cp -f binaries/my/* "$ZBIN/$ZBINTARGET"
 
-	popd
+	popd >/dev/null
 
 	buildenv_clear
 done

@@ -31,7 +31,7 @@ dl_lanes()
 {
 	if [ -d "$ZBASE/$MDIR" ]; then
 		dir_is_not_empty "$ZBASE/$MDIR" && {
-			echo "lanes dir is not empty. if you want to redownload - delete it."
+			echo "$MDIR dir is not empty. if you want to redownload - delete it."
 			return
 		}
 		rmdir "$ZBASE/$MDIR"
@@ -39,8 +39,8 @@ dl_lanes()
 	(
 	cd "$ZBASE"
 	curl $CURL_OPT -Lo - "$ZURL" | tar -zx
-	mv lanes-${LANESVER} lanes
-	cd lanes
+	mv lanes-${LANESVER} $MDIR
+	cd $MDIR
 	patch_lanes
 	)
 }
@@ -64,7 +64,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$MDIR
+	pushd $ZBASE/$MDIR >/dev/null
 
 	make clean
 	make -j$nproc CC="$CXX -std=c++20" LD=$LD STRIP=$STRIP CFLAGS="-fPIC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LUA_LIBS="-s -shared $LDMINSIZE -fPIC -Wl,--version-script=../lanes.map" LUA_FLAGS=
@@ -72,7 +72,7 @@ for t in $TGT; do
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
 	cp "$ZBASE/$MDIR/src/lanes_core.so" "$ZBASE/$MDIR/src/lanes.lua" "$ZBIN/$ZBINTARGET"
 
-	popd
+	popd >/dev/null
 
 	buildenv_clear
 done

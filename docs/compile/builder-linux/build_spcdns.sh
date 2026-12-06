@@ -46,17 +46,17 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$MDIR
+	pushd $ZBASE/$MDIR >/dev/null
 
 	make clean
-	make -j$nproc CC=$CC LD=$LD STRIP=$STRIP CFLAGS="-I$STAGING_DIR/include $CFLAGS_PIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LDSHARE="-shared -nostdlib -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS" src/dns.so
+	make -j$nproc CC=$CC LD=$LD STRIP=$STRIP CFLAGS="-I$STAGING_DIR/include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LDSHARE="-shared -nostdlib -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS" src/dns.so
 
 	SO="$ZBASE/$MDIR/src/dns.so"
 	$STRIP "$SO"
-	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
-	cp "$SO" "$ZBIN/$ZBINTARGET/org_conman_dns.so"
+	mkdir -p "$ZBIN/$ZBINTARGET/org/conman"
+	cp "$SO" "$ZBIN/$ZBINTARGET/org/conman"
 
-	popd
+	popd >/dev/null
 
 	buildenv_clear
 done

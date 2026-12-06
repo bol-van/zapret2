@@ -48,10 +48,10 @@ local zcompat
 if [ "$ZLIB_NG" = 1 ]; then
 	cd zlib-ng-${ZLIB_NG_VER}
 	zcompat=--zlib-compat
+	[ -f "Makefile" ] && make clean
 else
 	cd zlib-${ZLIB_VER}
 fi
-[ -f "Makefile" ] && make clean
 CFLAGS="$OPTIMIZE $MINSIZE $CFLAGS" \
 LDFLAGS="$LDMINSIZE $LDFLAGS" \
 ./configure --prefix= --static $zcompat
@@ -156,13 +156,13 @@ for t in $TGT; do
 		CFLAGS="$CFLAGS $CFLAGS_PIC"
 		[ -d "$DEPSTEMP/$TARGET" ] || mkdir "$DEPSTEMP/$TARGET"
 		cp -a "$DEPS"/. "$DEPSTEMP/$TARGET"
-		pushd "$DEPSTEMP/$TARGET"
+		pushd "$DEPSTEMP/$TARGET" >/dev/null
 		install_h_files
 		build_zlib
 		build_netlink
 		build_lua
 		build_luajit_for_target $t
-		popd
+		popd >/dev/null
 		buildenv_clear
 	) &
 	WPIDS="$WPIDS $!"
