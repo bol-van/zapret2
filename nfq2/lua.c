@@ -4222,8 +4222,9 @@ static int luaL_doZfile(lua_State *L, const char *filename)
 static bool lua_init_scripts(void)
 {
 	struct str_list *str;
-	int status;
+	int status, top;
 
+	top = lua_gettop(params.L);
 	LIST_FOREACH(str, &params.lua_init_scripts, next)
 	{
 		if (bQuit) return false;
@@ -4243,6 +4244,8 @@ static bool lua_init_scripts(void)
 			lua_perror(params.L);
 			return false;
 		}
+		// ignore all returned values
+		lua_settop(params.L, top);
 	}
 	return true;
 }
