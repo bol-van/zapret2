@@ -46,7 +46,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$MDIR >/dev/null
+	pushd "$ZBASE/$MDIR" >/dev/null
 
 	echo compiling utf8 for $TARGET
 	$CC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE -fPIC -shared -nostdlib -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS *.c -s -o lua-utf8.so

@@ -36,9 +36,9 @@ build_netlink()
 		CFLAGS="$OPTIMIZE $MINSIZE $CFLAGS" \
 		LDFLAGS="$LDMINSIZE $LDFLAGS" \
 		./configure --prefix= --host=$TARGET CC=$CC LD=$LD --enable-static --disable-shared --disable-dependency-tracking
-		make install -j$nproc DESTDIR=$STAGING_DIR
+		make install -j$nproc DESTDIR="$STAGING_DIR"
 		)
-		sed -i "s|^prefix=.*|prefix=$STAGING_DIR|g" $STAGING_DIR/lib/pkgconfig/$i.pc
+		sed -i "s|^prefix=.*|prefix=$STAGING_DIR|g" "$STAGING_DIR/lib/pkgconfig/$i.pc"
 	done
 }
 build_zlib()
@@ -55,7 +55,7 @@ fi
 CFLAGS="$OPTIMIZE $MINSIZE $CFLAGS" \
 LDFLAGS="$LDMINSIZE $LDFLAGS" \
 ./configure --prefix= --static $zcompat
-make install -j$nproc DESTDIR=$STAGING_DIR
+make install -j$nproc DESTDIR="$STAGING_DIR"
 )
 }
 build_lua()
@@ -155,7 +155,7 @@ for t in $TGT; do
 		buildenv $t
 		CFLAGS="$CFLAGS $CFLAGS_PIC"
 		[ -d "$DEPSTEMP/$TARGET" ] || mkdir "$DEPSTEMP/$TARGET"
-		cp -a "$DEPS"/. "$DEPSTEMP/$TARGET"
+		cp -a "$DEPS/." "$DEPSTEMP/$TARGET"
 		pushd "$DEPSTEMP/$TARGET" >/dev/null
 		install_h_files
 		build_zlib

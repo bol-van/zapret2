@@ -46,7 +46,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$MDIR >/dev/null
+	pushd "$ZBASE/$MDIR" >/dev/null
 
 	make clean
 	make -j$nproc CC=$CC LD=$LD STRIP=$STRIP CFLAGS="-I$STAGING_DIR/include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LDSHARE="-shared -nostdlib -fPIC -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS" src/dns.so

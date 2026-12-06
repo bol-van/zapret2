@@ -46,7 +46,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$ZDIR >/dev/null
+	pushd "$ZBASE/$ZDIR" >/dev/null
 
 	make clean
 	CFLAGS="-I$STAGING_DIR/include $CFLAGS" \

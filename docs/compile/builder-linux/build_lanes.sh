@@ -64,7 +64,7 @@ for t in $TGT; do
 		continue
 	}
 
-	pushd $ZBASE/$MDIR >/dev/null
+	pushd "$ZBASE/$MDIR" >/dev/null
 
 	make clean
 	make -j$nproc CC="$CXX -std=c++20" LD=$LD STRIP=$STRIP CFLAGS="-fPIC -I$STAGING_DIR/include $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LUA_LIBS="-s -shared $LDMINSIZE -fPIC -Wl,--version-script=../lanes.map" LUA_FLAGS=

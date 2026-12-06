@@ -67,11 +67,11 @@ check_h_files()
 install_h_files()
 {
 	if [ -f "$REQD_QUEUE_1" ]; then
-		install -Dm644 -t $STAGING_DIR/include/sys $REQD_QUEUE_1
+		install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_QUEUE_1
 	elif [ -f "$REQD_QUEUE_2" ]; then
-		install -Dm644 -t $STAGING_DIR/include/sys $REQD_QUEUE_2
+		install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_QUEUE_2
 	fi
-	install -Dm644 -t $STAGING_DIR/include/sys $REQD_H_FILES
+	install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_H_FILES
 }
 
 buildenv()
