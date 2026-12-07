@@ -345,9 +345,20 @@ function pos_range_str(range)
 	return range.from.mode..range.from.pos..(range.upper_cutoff and '<' or '-')..range.to.mode..range.to.pos
 end
 function pos_str(desync, pos)
-	return pos.mode..pos_get(desync, pos.mode)
+	return pos.mode..(desync and pos_get(desync, pos.mode) or pos.pos)
 end
-
+function pos_parse(spos)
+	local mode = string.sub(spos,1,1)
+	if mode=='x' or mode=='a' then
+		return {mode=mode, pos=0}
+	elseif mode=='b' or mode=='n' or mode=='d' or mode=='s' or mode=='p' then
+		local pos = tonumber(string.sub(spos,2))
+		if pos and pos>=0 then
+			return {mode=mode, pos=math.floor(pos)}
+		end
+	end
+	return nil
+end
 
 -- convert array a to packed string using 'packer' function. only numeric indexes starting from 1, order preserved
 function barray(a, packer)
