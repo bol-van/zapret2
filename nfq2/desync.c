@@ -968,7 +968,11 @@ static uint8_t desync(
 		if (b_cutoff_all)
 		{
 			DLOG("all %s desync functions reached cutoff condition\n", sDirection);
-			if (ctrack) *(bIncoming ? &ctrack->b_lua_in_cutoff : &ctrack->b_lua_out_cutoff) = true;
+			if (ctrack)
+			{
+				*(bIncoming ? &ctrack->b_lua_in_cutoff : &ctrack->b_lua_out_cutoff) = true;
+				ConntrackClearLuaIfCutoff(ctrack);
+			}
 		}
 		else if (b_unwanted_payload)
 			DLOG("all %s desync functions do not want `%s` payload\n", sDirection, l7payload_str(l7payload));

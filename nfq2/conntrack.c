@@ -43,6 +43,20 @@ static void ConntrackClearTrack(t_ctrack *track)
 	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_state);
 	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_instance_cutoff);
 }
+static void ConntrackClearLua(t_ctrack *track)
+{
+	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_state);
+	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_instance_cutoff);
+	track->lua_state = track->lua_instance_cutoff = LUA_NOREF;
+}
+void ConntrackClearLuaIfCutoff(t_ctrack *track)
+{
+	if (track->b_lua_in_cutoff && track->b_lua_out_cutoff && (track->lua_state!=LUA_NOREF || track->lua_instance_cutoff != LUA_NOREF))
+	{
+		DLOG("lua state cleared\n");
+		ConntrackClearLua(track);
+	}
+}
 
 static void ConntrackFreeElem(t_conntrack_pool *elem)
 {
