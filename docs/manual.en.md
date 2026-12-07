@@ -3967,7 +3967,7 @@ If the scale option was not in the SYN packet, or if your scale is no smaller th
 
 This allows you to save download speed at the cost of the need to track the connection to the end and increased CPU load.
 If you use [startup scripts](#startup-scripts), you must add the port to `NFQWS2_PORTS_TCP_KEEPALIVE`.
-In the case of your own ip/nf tables rules, you must not use the connbytes filter.
+In the case of your own ip/nf tables rules, you must not use the connbytes filter for outgoing packets.
 On Windows, using `--wf-tcp-out` requires the `--wf-tcp-empty` option.
 In BSD, the whole tcp is already intercepted - there is nothing special to do there.
 
