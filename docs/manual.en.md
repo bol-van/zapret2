@@ -3958,7 +3958,7 @@ function wssize_fixer(ctx, desync)
 - arg: [standard direction](#standard-direction)
 - arg: wsize - TCP window size.
 - arg: scale - scaling фактор. заменяется в tcp option, если есть. только уменьшение, увеличение блокируется
-- arg: forced_cutoff - a comma-separated list of payload types that trigger an [instance cutoff](#instance_cutoff) upon receipt. If `wssize` needs to be applied indefinitely, you can set `forced_cutoff=no` (using a non-existent payload type that will never occur).
+- arg: forced_cutoff - a comma-separated list of payload types after which the wsize/scale replacement stops. If `wssize` needs to be applied indefinitely, you can set `forced_cutoff=no` (using a non-existent payload type that will never occur).
 - arg: cutoff - the position after which the wsize/scale replacement stops. format is compatible with [range](#in-profile-filters) single position.
 
 The function is similar to wssize with one important difference - when the cutoff condition is reached instead of calling [instance_cutoff](#instance_cutoff)
