@@ -410,7 +410,7 @@ function wssize_fixer(ctx, desync)
 				b_cutoff=true
 				DLOG("wssize_fixer: forced cutoff")
 			elseif desync.track.lua_state.wssize_fixer_cutoff_range then
-				if pos_check_from(desync,desync.track.lua_state.wssize_fixer_cutoff_range) then
+				if pos_check_from(desync, desync.track.lua_state.wssize_fixer_cutoff_range) then
 					b_cutoff=true
 					if b_debug then
 						DLOG("wssize_fixer: pos cutoff reached : "..
@@ -424,6 +424,7 @@ function wssize_fixer(ctx, desync)
 				end
 			end
 			if b_cutoff then
+				desync.track.lua_state.wssize_fixer_cutoff_range = nil -- save memory
 				if desync.track.lua_state.wssize_fixer_scale_delta>0 then
 					-- start fixer till the end of the tcp
 					desync.track.lua_state.wssize_fixer_cutoff = true
