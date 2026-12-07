@@ -18,6 +18,7 @@
 #include "helpers.h"
 #include "params.h"
 #include "nfqws.h"
+#include "winapp.h"
 
 #ifdef __CYGWIN__
 #include "timer.h"
@@ -1601,6 +1602,7 @@ static HANDLE windivert_init_filter(const char *filter, INT prio, UINT64 flags)
 }
 void rawsend_cleanup(void)
 {
+	winapp_flow_stop();
 	if (w_filter)
 	{
 		WinDivertClose(w_filter);
@@ -1615,6 +1617,11 @@ void rawsend_cleanup(void)
 bool windivert_init(const char *filter, INT16 prio)
 {
 	rawsend_cleanup();
+	if (!winapp_flow_start())
+	{
+		w_win32_error = GetLastError();
+		return false;
+	}
 	w_filter = windivert_init_filter(filter, prio, 0);
 	if (w_filter)
 	{
@@ -1627,6 +1634,7 @@ bool windivert_init(const char *filter, INT16 prio)
 		}
 		return true;
 	}
+	winapp_flow_stop();
 	return false;
 }
 

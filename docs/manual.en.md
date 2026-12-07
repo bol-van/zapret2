@@ -622,6 +622,10 @@ If any TCP port interception is active, HTTP redirect interception is automatica
 
 For UDP protocols-especially those where the port is not fixed-it is preferable to use custom `--wf-raw-part` filters to save on CPU cycles. Filters can also be used for TCP, but you must account for the requirements of `conntrack`. It requires at least the SYN packet, and ideally FIN and RST as well. If you need to filter based on messages that span more than one TCP segment, this cannot be achieved using WinDivert filters alone; full port interception for that direction is required.
 
+### Separate strategies for Windows applications
+
+`winws2` can assign a named profile by an executable's full path. See the [per-application profile instructions](windows-app-profiles.md) for configuration and a launch example.
+
 # nfqws2
 
 ## General principles for setting parameters
@@ -750,6 +754,8 @@ Specific parameters for winws2:
  --wf-dup-check[=0|1]                   ; 1 (default) = do not allow duplicate winws2 instances with the same wf filter
  --wf-priority=<int>                    ; WinDivert filter priority -30000..30000 ( by default - 0 )
  --wf-save=<filename>                   ; save the final complete WinDivert filter to a file
+ --app-profile=<exe_path>=<profile>      ; assign a named profile to an executable
+ --app-profile-file=<filename>           ; load executable path and profile rules from a file
 LOGICAL NETWORK FILTER:
  --ssid-filter=ssid1[,ssid2,ssid3,...]  ; list of WiFi networks; interception is enabled only when connected to these, otherwise it is disabled.
  --ssid-filter-neg=[0|1]                ; negate WiFi network filter

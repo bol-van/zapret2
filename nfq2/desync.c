@@ -4,6 +4,7 @@
 #include <errno.h>
 
 #include "desync.h"
+#include "winapp.h"
 #include "protocol.h"
 #include "params.h"
 #include "helpers.h"
@@ -218,6 +219,14 @@ struct dp_match_data
 	bool bNoSubdom;
 	uint8_t l3proto;
 };
+
+static const char *current_app_profile;
+
+void dpi_desync_set_app_profile(const char *name)
+{
+	current_app_profile = name;
+}
+
 static bool dp_match(
 	struct desync_profile *dp,
 	const struct dp_match_data *match)
@@ -321,8 +330,19 @@ static struct desync_profile *dp_find(
 			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'\n",
 				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "");
 	}
+	if (current_app_profile && *current_app_profile)
+	{
+		dpl = dp_list_search_name(head, current_app_profile);
+		if (dpl && dp_match(&dpl->dp, &match))
+		{
+			DLOG("app-specific desync profile %u (%s) matches\n", dpl->dp.n, PROFILE_NAME(&dpl->dp));
+			return &dpl->dp;
+		}
+	}
 	LIST_FOREACH(dpl, head, next)
 	{
+		if (winapp_is_app_only_profile(PROFILE_NAME(&dpl->dp)))
+			continue;
 		if (dp_match(&dpl->dp, &match))
 		{
 			DLOG("desync profile %u (%s) matches\n", dpl->dp.n, PROFILE_NAME(&dpl->dp));
@@ -1230,6 +1250,8 @@ static bool play_prolog(
 	const char *ifin, const char *ifout,
 	uint32_t fwmark)
 {
+	struct desync_profile_list *app_dpl = NULL;
+	const char *app_profile_name = NULL;
 	ps->verdict = VERDICT_PASS;
 
 	// additional safety check
@@ -1275,6 +1297,9 @@ static bool play_prolog(
 	else
 	{
 		// in real mode ctrack may be NULL or not NULL, conntrack_replay is equal to ctrack
+		if (current_app_profile && *current_app_profile &&
+			(app_dpl = dp_list_search_name(&params.desync_profiles, current_app_profile)))
+			app_profile_name = app_dpl->dp.name;
 
 		if (!params.ctrack_disable)
 		{
@@ -1285,6 +1310,11 @@ static bool play_prolog(
 				ps->ctrack_replay = ps->ctrack;
 			}
 		}
+		// A flow event may arrive after the first packet. Re-select once when
+		// app ownership becomes known, then keep the chosen profile cached for
+		// the rest of the connection.
+		if (app_profile_name && ps->ctrack && ps->ctrack->app_profile_name != app_profile_name)
+			ps->dp = NULL;
 		// in absence of conntrack guess direction by presence of interface names. won't work on BSD
 		ps->bReverseFixed = ps->ctrack ? (ps->bReverse ^ params.server) : (ps->bReverse = ifin && *ifin && (!ifout || !*ifout));
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
@@ -1316,7 +1346,12 @@ static bool play_prolog(
 				}
 			}
 			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark);
-			if (ps->ctrack)	ps->ctrack->dp = ps->dp;
+			if (ps->ctrack)
+			{
+				ps->ctrack->dp = ps->dp;
+				if (app_profile_name)
+					ps->ctrack->app_profile_name = app_profile_name;
+			}
 		}
 		if (!ps->dp) return false; // should never happen
 

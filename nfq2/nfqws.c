@@ -37,6 +37,7 @@
 
 #ifdef __CYGWIN__
 #include "win.h"
+#include "winapp.h"
 #endif
 
 #ifdef USE_SYSTEMD
@@ -55,6 +56,16 @@
 struct params_s params;
 static volatile sig_atomic_t bReload = false;
 volatile sig_atomic_t bQuit = false;
+
+#ifdef __CYGWIN__
+static bool winapp_named_profile_exists(const char *name)
+{
+	struct desync_profile_list *p;
+	LIST_FOREACH(p, &params.desync_profiles, next)
+		if (p->dp.name && !strcmp(p->dp.name, name)) return true;
+	return false;
+}
+#endif
 
 static void onhup(int sig)
 {
@@ -1012,7 +1023,13 @@ static int win_main(void)
 				{
 					mark = 0;
 					modlen = RECONSTRUCT_MAX_SIZE;
+					#ifdef __CYGWIN__
+					dpi_desync_set_app_profile(winapp_profile_for_packet(packet, packet_len, wa[n].Outbound));
+					#endif
 					verdict = processPacketData(&mark, wa[n].Outbound ? "" : ifname, wa[n].Outbound ? ifname : "", packet, packet_len, mod, &modlen);
+					#ifdef __CYGWIN__
+					dpi_desync_set_app_profile(NULL);
+					#endif
 				}
 				switch (verdict & VERDICT_MASK)
 				{
@@ -1880,6 +1897,8 @@ static void exithelp(void)
 		" --wf-raw=<filter>|@<filename>\t\t\t\t; full raw windivert filter string or filename. replaces --wf-tcp,--wf-udp,--wf-raw-part\n"
 		" --wf-dup-check=0|1\t\t\t\t\t; 1 (default) = do not allow duplicate winws2 instances with the same wf filter\n"
 		" --wf-save=<filename>\t\t\t\t\t; save windivert filter string to a file and exit\n"
+		" --app-profile=<exe_path>=<profile_name>\t\t; route an executable to a named strategy profile\n"
+		" --app-profile-file=<filename>\t\t\t; load executable-to-profile rules, one per line\n"
 		"\nLOGICAL NETWORK FILTER:\n"
 		" --ssid-filter=ssid1[,ssid2,ssid3,...]\t\t\t; enable winws2 only if any of specified wifi SSIDs connected\n"
 		" --ssid-filter-neg=[0|1]\t\t\t\t; invert SSID filter\n"
@@ -2104,6 +2123,8 @@ enum opt_indices {
 	IDX_NLM_FILTER,
 	IDX_NLM_FILTER_NEG,
 	IDX_NLM_LIST,
+	IDX_APP_PROFILE,
+	IDX_APP_PROFILE_FILE,
 #endif
 	IDX_LAST
 };
@@ -2214,6 +2235,8 @@ static const struct option long_options[] = {
 	[IDX_NLM_FILTER] = {"nlm-filter", required_argument, 0, 0},
 	[IDX_NLM_FILTER_NEG] = {"nlm-filter-neg", optional_argument, 0, 0},
 	[IDX_NLM_LIST] = {"nlm-list", optional_argument, 0, 0},
+	[IDX_APP_PROFILE] = {"app-profile", required_argument, 0, 0},
+	[IDX_APP_PROFILE_FILE] = {"app-profile-file", required_argument, 0, 0},
 #endif
 	[IDX_LAST] = {NULL, 0, NULL, 0},
 };
@@ -3181,6 +3204,20 @@ fmark_err:
 				exit_clean(1);
 			}
 			exit_clean(0);
+		case IDX_APP_PROFILE:
+			if (!winapp_add_rule(optarg))
+			{
+				DLOG_ERR("bad --app-profile rule. expected <exe_path>=<profile_name>\n");
+				exit_clean(1);
+			}
+			break;
+		case IDX_APP_PROFILE_FILE:
+			if (!winapp_load_rules(optarg))
+			{
+				DLOG_ERR("could not load app profile rules from '%s'\n", optarg);
+				exit_clean(1);
+			}
+			break;
 
 #endif
 		}
@@ -3248,6 +3285,10 @@ fmark_err:
 		DLOG_ERR("desync_profile_add: out of memory\n");
 		exit_clean(1);
 	}
+#ifdef __CYGWIN__
+	if (!winapp_validate_rules(winapp_named_profile_exists))
+		exit_clean(1);
+#endif
 
 	DLOG_CONDUP("we have %u user defined desync profile(s) and default low priority profile 0\n", desync_profile_count);
 	DLOG_CONDUP("we have %u user defined desync template(s)\n", desync_template_count);

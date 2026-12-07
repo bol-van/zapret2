@@ -62,6 +62,7 @@ typedef struct
 	t_ctrack_positions pos;
 
 	struct desync_profile *dp;		// desync profile cache
+	const char *app_profile_name;		// app profile used to select dp (Windows)
 
 	uint8_t req_retrans_counter;		// number of request retransmissions
 	bool failure_detect_finalized;
