@@ -2740,7 +2740,7 @@ By default, these functions operate on the current direction. If the `reverse` p
 - pos_check_to - check if the current position satisfies the upper bound of the range.
 - pos_range - check if the current position satisfies the range (both lower and upper bounds).
 - pos_range_str - convert a range table into the standard string format `<mode_from><pos_from>(-|<)<mode_to><pos_to>`, for example, `d1-p5000`.
-- pos_str - convert a position table `pos` into the standard string format `<mode><pos>`, for example, `s100`.
+- pos_str - convert a position table `pos` into the standard string format `<mode><pos>`, for example, `s100`. If desync is not nil, the current position of pos.mode is taken, otherwise the position from pos.pos.
 - pos_parse - parse single position. returns table that contains `mode` and `pos` fields.
 
 ## Dissection
@@ -3949,19 +3949,21 @@ When using hostlists, it may be necessary to duplicate this in a separate profil
 In this case, it will always be applied without checking the hostlist and will always reduce speed.
 Typical parameters: `wsize=1:scale=6`. Recommended for use only when no alternatives are available.
 
+### wssize_fixer
+
 ```
 function wssize_fixer(ctx, desync)
 ```
 
 - arg: [standard direction](#standard-direction)
-- arg: wsize - размер tcp окна
+- arg: wsize - TCP window size.
 - arg: scale - scaling фактор. заменяется в tcp option, если есть. только уменьшение, увеличение блокируется
 - arg: forced_cutoff - a comma-separated list of payload types that trigger an [instance cutoff](#instance_cutoff) upon receipt. If `wssize` needs to be applied indefinitely, you can set `forced_cutoff=no` (using a non-existent payload type that will never occur).
 - arg: cutoff - the position after which the wsize/scale replacement stops. format is compatible with [range](#in-profile-filters).
 
-The function is similar to wssize with one important difference - when the cutoff condition is reached instead of calling [instance_cutoff](#instance-cutoff)
+The function is similar to wssize with one important difference - when the cutoff condition is reached instead of calling [instance_cutoff](#instance_cutoff)
 function will increase wsize by 2*(orig_scale-scale) times till the end of the connection. If the new value is greater than 65535, 65535 is selected.
-If the scale option was not in the SYN packet, or if your scale is no smaller than the original, [instance_cutoff](#instance-cutoff) is executed - nothing else needs to be done.
+If the scale option was not in the SYN packet, or if your scale is no smaller than the original, [instance_cutoff](#instance_cutoff) is executed - nothing else needs to be done.
 
 This allows you to save download speed at the cost of the need to track the connection to the end and increased CPU load.
 If you use [startup scripts](#startup-scripts), you must add the port to `NFQWS2_PORTS_TCP_KEEPALIVE`.
@@ -3972,7 +3974,7 @@ In BSD, the whole tcp is already intercepted - there is nothing special to do th
 It is necessary to estimate the CPU power of the device on which nfqws2 runs.
 On something weak enough you can get a slowdown with 100% CPU usage even worse than if there was no fixer.
 
-In [wssize](#wssize) it was necessary to end when some position was reached, you could use [--out-range](#internal-filters).
+In [wssize](#wssize) it was necessary to end when some position was reached, you could use [--out-range](#in-profile-filters).
 In the case of wssize_fixer this will not work - the function must receive packets until the end of tcp.
 Therefore, the range based cutoff condition is passed as a separate parameter of the function itself.
 
