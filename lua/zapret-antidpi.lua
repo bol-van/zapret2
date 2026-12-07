@@ -393,10 +393,6 @@ function wssize_fixer(ctx, desync)
 			end
 			verdict = VERDICT_MODIFY
 		else
-			if wsize_rewrite(desync.dis, desync.arg) then
-				verdict = VERDICT_MODIFY
-			end
-
 			if desync.arg.cutoff and not desync.track.lua_state.wssize_fixer_cutoff_range then
 				-- precompose parsed cutoff range
 				local pos_parsed = pos_parse(desync.arg.cutoff)
@@ -404,6 +400,10 @@ function wssize_fixer(ctx, desync)
 					error("wssize_fixer: invalid cutoff pos '"..desync.arg.cutoff.."'")
 				end
 				desync.track.lua_state.wssize_fixer_cutoff_range = {from = pos_parsed}
+			end
+
+			if wsize_rewrite(desync.dis, desync.arg) then
+				verdict = VERDICT_MODIFY
 			end
 
 			local b_cutoff=false
