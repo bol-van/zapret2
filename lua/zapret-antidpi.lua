@@ -374,14 +374,6 @@ function wssize_fixer(ctx, desync)
 	local verdict = VERDICT_PASS
 	direction_cutoff_opposite(ctx, desync)
 	if direction_check(desync) then
-		if desync.arg.cutoff and not desync.track.lua_state.wssize_fixer_cutoff_range then
-			-- precompose parsed cutoff range
-			local pos_parsed = pos_parse(desync.arg.cutoff)
-			if not pos_parsed then
-				error("wssize_fixer: invalid cutoff pos '"..desync.arg.cutoff.."'")
-			end
-			desync.track.lua_state.wssize_fixer_cutoff_range = {from = pos_parsed}
-		end
 		if not desync.track.lua_state.wssize_fixer_scale_delta then
 			if desync.arg.scale then
 				local scale = tonumber(desync.arg.scale)
@@ -405,6 +397,15 @@ function wssize_fixer(ctx, desync)
 				verdict = VERDICT_MODIFY
 			end
 
+			if desync.arg.cutoff and not desync.track.lua_state.wssize_fixer_cutoff_range then
+				-- precompose parsed cutoff range
+				local pos_parsed = pos_parse(desync.arg.cutoff)
+				if not pos_parsed then
+					error("wssize_fixer: invalid cutoff pos '"..desync.arg.cutoff.."'")
+				end
+				desync.track.lua_state.wssize_fixer_cutoff_range = {from = pos_parsed}
+			end
+
 			local b_cutoff=false
 			if #desync.dis.payload>0 and (not desync.arg.forced_cutoff or in_list(desync.arg.forced_cutoff, desync.l7payload)) then
 				b_cutoff=true
@@ -425,6 +426,7 @@ function wssize_fixer(ctx, desync)
 			end
 			if b_cutoff then
 				desync.track.lua_state.wssize_fixer_cutoff_range = nil -- save memory
+
 				if desync.track.lua_state.wssize_fixer_scale_delta>0 then
 					-- start fixer till the end of the tcp
 					desync.track.lua_state.wssize_fixer_cutoff = true
