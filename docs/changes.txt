@@ -382,6 +382,8 @@ v0.9.4.3
 
 * nfqws2: --interpreter mode
 * nfqws2, zapret-lib: support -# prefix
+* nfqws2: clear lua state and lua instance cutoff table if both directions in lua cutoff
+* zapret-antidpi: wssize_fixer
 * builder_linux: parallel build of deps
 * builder_linux: DYNAMIC=1 - build with dynamic musl
 * builder_linux: LUAEXPORT=1 - export lua functions in DYNAMIC mode

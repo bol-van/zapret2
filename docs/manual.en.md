@@ -193,6 +193,7 @@
   - [Window size replacement](#window-size-replacement)
     - [wsize](#wsize)
     - [wssize](#wssize)
+    - [wssize_fixer](#wssize_fixer)
   - [Fakes](#fakes)
     - [syndata](#syndata)
     - [tls_client_hello_clone](#tls_client_hello_clone)
@@ -2726,6 +2727,7 @@ function pos_check_to(desync, range)
 function pos_check_range(desync, range)
 function pos_range_str(range)
 function pos_str(desync, pos)
+function pos_parse(spos)
 ```
 
 The `mode` parameter contains a single-letter string representing the counter mode: 'a', 'x', 'n', 'd', 'b', 's', or 'p'.
@@ -2737,8 +2739,9 @@ By default, these functions operate on the current direction. If the `reverse` p
 - pos_check_from - check if the current position satisfies the lower bound of the range.
 - pos_check_to - check if the current position satisfies the upper bound of the range.
 - pos_range - check if the current position satisfies the range (both lower and upper bounds).
-- pos_str - convert a position table `pos` into the standard string format `<mode><pos>`, for example, `s100`.
 - pos_range_str - convert a range table into the standard string format `<mode_from><pos_from>(-|<)<mode_to><pos_to>`, for example, `d1-p5000`.
+- pos_str - convert a position table `pos` into the standard string format `<mode><pos>`, for example, `s100`.
+- pos_parse - parse single position. returns table that contains `mode` and `pos` fields.
 
 ## Dissection
 
@@ -3945,6 +3948,36 @@ It reduces speed in any case. This is a phase-zero technique; when used with hos
 When using hostlists, it may be necessary to duplicate this in a separate profile that is activated before the hostname is identified.
 In this case, it will always be applied without checking the hostlist and will always reduce speed.
 Typical parameters: `wsize=1:scale=6`. Recommended for use only when no alternatives are available.
+
+```
+function wssize_fixer(ctx, desync)
+```
+
+- arg: [standard direction](#standard-direction)
+- arg: wsize - размер tcp окна
+- arg: scale - scaling фактор. заменяется в tcp option, если есть. только уменьшение, увеличение блокируется
+- arg: forced_cutoff - a comma-separated list of payload types that trigger an [instance cutoff](#instance_cutoff) upon receipt. If `wssize` needs to be applied indefinitely, you can set `forced_cutoff=no` (using a non-existent payload type that will never occur).
+- arg: cutoff - the position after which the wsize/scale replacement stops. format is compatible with [range](#in-profile-filters).
+
+The function is similar to wssize with one important difference - when the cutoff condition is reached instead of calling [instance_cutoff](#instance-cutoff)
+function will increase wsize by 2*(orig_scale-scale) times till the end of the connection. If the new value is greater than 65535, 65535 is selected.
+If the scale option was not in the SYN packet, or if your scale is no smaller than the original, [instance_cutoff](#instance-cutoff) is executed - nothing else needs to be done.
+
+This allows you to save download speed at the cost of the need to track the connection to the end and increased CPU load.
+If you use [startup scripts](#startup-scripts), you must add the port to `NFQWS2_PORTS_TCP_KEEPALIVE`.
+In the case of your own ip/nf tables rules, you must not use the connbytes filter.
+On Windows, using `--wf-tcp-out` requires the `--wf-tcp-empty` option.
+In BSD, the whole tcp is already intercepted - there is nothing special to do there.
+
+It is necessary to estimate the CPU power of the device on which nfqws2 runs.
+On something weak enough you can get a slowdown with 100% CPU usage even worse than if there was no fixer.
+
+In [wssize](#wssize) it was necessary to end when some position was reached, you could use [--out-range](#internal-filters).
+In the case of wssize_fixer this will not work - the function must receive packets until the end of tcp.
+Therefore, the range based cutoff condition is passed as a separate parameter of the function itself.
+
+cutoff and forced_cutoff are combined in OR mode.
+By default, forced_cutoff will trigger on the first data packet. To avoid this, specify additionally "forced_cutoff=no" parameter.
 
 ## Fakes
 
