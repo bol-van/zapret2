@@ -42,7 +42,7 @@ Add ordinary profiles after the process-specific profiles for global fallback. F
 
 ## Limits
 
-- Run `winws2` elevated so it can install/use the WinDivert driver. Process lookup first uses `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` and `QueryFullProcessImageNameW`, then tries the undocumented `NtQuerySystemInformation(SystemProcessIdInformation)` by PID. If both fail, profiles with `--filter-applist` do not match and ordinary profiles remain available.
+- Run `winws2` elevated so it can install/use the WinDivert driver. Process lookup uses `NtQuerySystemInformation(SystemProcessIdInformation)` by PID. If it fails, profiles with `--filter-applist` do not match and ordinary profiles remain available.
 - Matching uses the executable basename, not a PID or full path. Two applications with the same exe filename cannot be distinguished.
 - Flow events that occurred before `winws2` started cannot be recovered. Existing connections and packets received before their Flow event use fallback profiles until ownership becomes available; reconnect the application after starting `winws2` for immediate process-filter matching.
 - The Flow table contains only active flows belonging to a configured applist. Entries are removed on their matching Flow delete event.

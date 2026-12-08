@@ -3,6 +3,7 @@
 #if defined(__CYGWIN__) || defined(_WIN32)
 
 #include <windows.h>
+#include "nthacks.h"
 #include "windivert/windivert.h"
 #define HASH_NONFATAL_OOM 1
 #define HASH_FUNCTION HASH_BER
@@ -19,19 +20,6 @@ extern uint32_t w_win32_error;
 extern bool is_identifier(const char *p);
 
 #define WINAPP_PATH_MAX 4096
-
-typedef LONG (NTAPI *winapp_nt_query_system_information_t)(ULONG, PVOID, ULONG, PULONG);
-
-struct winapp_system_process_id_information
-{
-	HANDLE process_id;
-	struct
-	{
-		USHORT length;
-		USHORT maximum_length;
-		PWSTR buffer;
-	} image_name;
-};
 
 struct winapp_string
 {
@@ -312,52 +300,41 @@ static bool process_in_any_applist(const char *process_name)
 
 static char *process_name_for_pid(UINT32 pid)
 {
-	HANDLE process;
-	wchar_t path[WINAPP_PATH_MAX];
-	DWORD n = WINAPP_PATH_MAX;
-	char *name;
-	if (!pid) return NULL;
-	process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-	if (process)
-	{
-		if (QueryFullProcessImageNameW(process, 0, path, &n))
-		{
-			CloseHandle(process);
-			return process_name_from_wide(path);
-		}
-		CloseHandle(process);
-	}
+	SYSTEM_PROCESS_ID_INFORMATION info;
+	wchar_t stack_buf[512];
+	wchar_t *dyn_buf = NULL;
+	wchar_t *buf = stack_buf;
+	NTSTATUS status;
+	char *name = NULL;
 
-	// Some processes cannot be opened even with limited query access. Ask the
-	// kernel for the image path by PID as a best-effort fallback. This class is
-	// undocumented, so retain the documented API above as the primary path.
+	if (!pid) return NULL;
+
+	memset(&info, 0, sizeof(info));
+	info.ProcessId = (HANDLE)(ULONG_PTR)pid;
+	info.ImageName.Length = 0;
+	info.ImageName.MaximumLength = sizeof(stack_buf) - sizeof(wchar_t);
+	info.ImageName.Buffer = stack_buf;
+
+	status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
+	if (status == STATUS_INFO_LENGTH_MISMATCH && info.ImageName.MaximumLength)
 	{
-		HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-		FARPROC query_proc = ntdll ? GetProcAddress(ntdll, "NtQuerySystemInformation") : NULL;
-		winapp_nt_query_system_information_t query = NULL;
-		struct winapp_system_process_id_information info;
-		wchar_t *buffer;
-		const ULONG buffer_size = 65534;
-		LONG status;
-		if (sizeof(query) == sizeof(query_proc)) memcpy(&query, &query_proc, sizeof(query));
-		if (!query || !(buffer = calloc(buffer_size / sizeof(*buffer) + 1, sizeof(*buffer)))) return NULL;
-		memset(&info, 0, sizeof(info));
-		info.process_id = (HANDLE)(ULONG_PTR)pid;
-		info.image_name.buffer = buffer;
-		info.image_name.maximum_length = (USHORT)buffer_size;
-		status = query(88 /* SystemProcessIdInformation */, &info, sizeof(info), NULL);
-		if (status >= 0 && info.image_name.buffer == buffer &&
-			info.image_name.length <= info.image_name.maximum_length &&
-			(info.image_name.length % sizeof(*buffer)) == 0)
-		{
-			buffer[info.image_name.length / sizeof(*buffer)] = 0;
-			name = process_name_from_wide(buffer);
-			free(buffer);
-			return name;
-		}
-		free(buffer);
+		size_t alloc_bytes = (size_t)info.ImageName.MaximumLength + sizeof(wchar_t);
+		dyn_buf = malloc(alloc_bytes);
+		if (!dyn_buf) return NULL;
+		buf = dyn_buf;
+		info.ImageName.Length = 0;
+		info.ImageName.Buffer = dyn_buf;
+		status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
 	}
-	return NULL;
+	if (NT_SUCCESS(status) && info.ImageName.Buffer == buf &&
+		info.ImageName.Length > 0 && info.ImageName.Length <= info.ImageName.MaximumLength &&
+		(info.ImageName.Length % sizeof(wchar_t)) == 0)
+	{
+		buf[info.ImageName.Length / sizeof(wchar_t)] = 0;
+		name = process_name_from_wide(buf);
+	}
+	free(dyn_buf);
+	return name;
 }
 
 static void flow_key_from_event(struct winapp_flow_key *key, const WINDIVERT_ADDRESS *addr)
