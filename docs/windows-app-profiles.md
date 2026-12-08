@@ -1,47 +1,49 @@
-# Per-application profiles on Windows
+# Process lists in Windows profiles
 
-`winws2` can assign a named desync profile to an executable. The executable is matched by its normalized full path, case-insensitively; paths in the rules file must be UTF-8. WinDivert Flow events provide the owning PID and 5-tuple; `winws2` joins that flow to network-layer packets and applies the selected profile. When a process or flow cannot be identified, the normal global profile list is used.
+`winws2` can match a profile against the executable name reported by a WinDivert Flow event. Names are matched case-insensitively by basename, so `C:\Apps\Browser\browser.exe` is listed as `browser.exe`. If the process cannot be identified, profiles with `--filter-applist` do not match and ordinary profiles remain available as fallback.
 
-## Define profiles
+## Define process lists
 
-Create named profiles with `--new=<name>`, then configure each profile as usual:
+Use `--applist=<name>:<exe1>,<exe2>` for an inline list, or `--applist=<name>:@<filename>` for a file containing one executable name per line. Blank lines and lines beginning with `#` are ignored. Repeated `--applist` options with the same name add entries to that list.
 
 ```bat
 winws2.exe ^
   --lua-init=@lua/zapret-lib.lua ^
   --lua-init=@lua/zapret-antidpi.lua ^
-  --new=browser ^
+  --applist=browsers:chrome.exe,firefox.exe ^
+  --applist=messengers:@messengers.txt ^
+  --new=browsers ^
+  --filter-applist=browsers ^
   --filter-tcp=80,443 ^
+  --payload=tls_client_hello ^
   --lua-desync=multisplit ^
-  --new=messenger ^
+  --new=messengers ^
+  --filter-applist=messengers ^
   --filter-tcp=443 ^
   --filter-udp=443 ^
   --payload=tls_client_hello ^
   --lua-desync=fake:blob=fake_default_tls:badsum ^
   --payload=quic_initial ^
   --lua-desync=fake:blob=fake_default_quic:repeats=2 ^
-  --app-profile-file=app-profiles.txt ^
   --wf-tcp-out=80,443 ^
   --wf-udp-out=443
 ```
 
-Put one `full-exe-path=profile-name` rule per line in `app-profiles.txt`:
+`messengers.txt`:
 
 ```text
-C:\Program Files\Browser\browser.exe=browser
-C:\Apps\Messenger\messenger.exe=messenger
+telegram.exe
+signal.exe
 ```
 
-Blank lines and lines beginning with `#` are ignored. Rules can also be specified directly on the command line, for example `--app-profile=C:\Apps\game.exe=game`. If the same executable is configured more than once, the last rule wins.
+`--filter-applist=name1,name2` matches processes present in either list. Prefix the value with `~` to match identified processes absent from all listed sets, for example `--filter-applist=~browsers,messengers`. If an executable can belong to multiple groups, the first matching profile in command-line order wins, as with other profile filters.
 
-Profiles referenced by app rules are reserved for those apps and skipped by the ordinary global profile search. Keep a separate profile for global fallback if you want unmatched applications to use a non-default strategy. The app profile's own port, hostlist, IP set, and protocol filters still apply; when they do not match, that packet falls back to the global rules.
+Add ordinary profiles after the process-specific profiles for global fallback. For example, a profile without `--filter-applist` can handle unmatched applications and traffic whose process could not be identified.
 
 ## Limits
 
-- Run `winws2` elevated so it can install/use the WinDivert driver and query process image paths.
-- Rules match the executable path, not a fixed PID. This handles normal restarts and avoids PID reuse issues.
-- Flow events that occurred before `winws2` started cannot be recovered. Existing connections and packets whose process path cannot be queried use global rules; reconnect the application after starting `winws2`.
-- A profile is cached for the connection after app ownership is identified. If the first packet arrives before its Flow event, it may initially use global rules; later packets switch to the app profile once the event is recorded.
-- The flow table holds up to 8,192 app-matched flows. When it is full, new app flows use global rules; existing flow mappings are kept until their delete events arrive.
-- TCP/UDP flows without a matching app rule use global rules. Other IP protocols are not assigned to an app profile.
-- This is Windows-only; Linux/BSD profile selection is unchanged.
+- Run `winws2` elevated so it can install/use the WinDivert driver. Process lookup first uses `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` and `QueryFullProcessImageNameW`, then tries the undocumented `NtQuerySystemInformation(SystemProcessIdInformation)` by PID. If both fail, profiles with `--filter-applist` do not match and ordinary profiles remain available.
+- Matching uses the executable basename, not a PID or full path. Two applications with the same exe filename cannot be distinguished.
+- Flow events that occurred before `winws2` started cannot be recovered. Existing connections and packets received before their Flow event use fallback profiles until ownership becomes available; reconnect the application after starting `winws2` for immediate process-filter matching.
+- The Flow table contains only active flows belonging to a configured applist. Entries are removed on their matching Flow delete event.
+- Only TCP and UDP packet flows are matched to process names. This is Windows-only; Linux/BSD profile selection is unchanged.

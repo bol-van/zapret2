@@ -211,6 +211,7 @@ struct dp_match_data
 	const struct in_addr *ipr;
 	const struct in6_addr *ipr6;
 	const char *hostname;
+	const char *process_name;
 	const char *ssid;
 	t_l7proto l7proto;
 	uint32_t fwmark;
@@ -220,11 +221,11 @@ struct dp_match_data
 	uint8_t l3proto;
 };
 
-static const char *current_app_profile;
+static const char *current_process_name;
 
-void dpi_desync_set_app_profile(const char *name)
+void dpi_desync_set_process_name(const char *name)
 {
-	current_app_profile = name;
+	current_process_name = name;
 }
 
 static bool dp_match(
@@ -247,6 +248,22 @@ static bool dp_match(
 	if (!l7_proto_match(match->l7proto, dp->filter_l7))
 		// L7 filter does not match
 		return false;
+
+#ifdef __CYGWIN__
+	if (dp->b_filter_applist)
+	{
+		struct str_list *item;
+		bool in_list = false;
+		if (!match->process_name) return false;
+		LIST_FOREACH(item, &dp->filter_applist, next)
+			if (winapp_process_in_list(item->str, match->process_name))
+			{
+				in_list = true;
+				break;
+			}
+		if (in_list == dp->filter_applist_neg) return false;
+	}
+#endif
 
 	switch(match->l3proto)
 	{
@@ -304,7 +321,7 @@ static struct desync_profile *dp_find(
 	const struct in_addr *ipr, const struct in6_addr *ipr6,
 	uint16_t port, uint8_t icmp_type, uint8_t icmp_code,
 	const char *hostname, bool bNoSubdom, t_l7proto l7proto,
-	const char *ssid, uint32_t fwmark)
+	const char *ssid, uint32_t fwmark, const char *process_name)
 {
 	struct desync_profile_list *dpl;
 	struct dp_match_data match = {
@@ -312,7 +329,7 @@ static struct desync_profile *dp_find(
 		.ip=ip, .ip6=ip6, .ipr=ipr, .ipr6=ipr6,
 		.port=port, .icmp_type=icmp_type, .icmp_code=icmp_code,
 		.hostname=hostname, .bNoSubdom=bNoSubdom, .l7proto=l7proto,
-		.ssid=ssid, .fwmark=fwmark
+		.ssid=ssid, .fwmark=fwmark, .process_name=process_name
 	};
 	if (params.debug)
 	{
@@ -330,19 +347,8 @@ static struct desync_profile *dp_find(
 			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'\n",
 				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "");
 	}
-	if (current_app_profile && *current_app_profile)
-	{
-		dpl = dp_list_search_name(head, current_app_profile);
-		if (dpl && dp_match(&dpl->dp, &match))
-		{
-			DLOG("app-specific desync profile %u (%s) matches\n", dpl->dp.n, PROFILE_NAME(&dpl->dp));
-			return &dpl->dp;
-		}
-	}
 	LIST_FOREACH(dpl, head, next)
 	{
-		if (winapp_is_app_only_profile(PROFILE_NAME(&dpl->dp)))
-			continue;
 		if (dp_match(&dpl->dp, &match))
 		{
 			DLOG("desync profile %u (%s) matches\n", dpl->dp.n, PROFILE_NAME(&dpl->dp));
@@ -1250,8 +1256,7 @@ static bool play_prolog(
 	const char *ifin, const char *ifout,
 	uint32_t fwmark)
 {
-	struct desync_profile_list *app_dpl = NULL;
-	const char *app_profile_name = NULL;
+	const char *process_name = current_process_name;
 	ps->verdict = VERDICT_PASS;
 
 	// additional safety check
@@ -1285,22 +1290,19 @@ static bool play_prolog(
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
 		ps->l7proto = ps->ctrack_replay->l7proto;
+		process_name = ps->ctrack_replay->process_name;
 		ps->dp = ps->ctrack_replay->dp;
 		if (ps->dp)
 			DLOG("using cached desync profile %u (%s)\n", ps->dp->n, PROFILE_NAME(ps->dp));
 		else
 		{
-			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark);
+			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, process_name);
 			if (!ps->dp) return false; // should never happen
 		}
 	}
 	else
 	{
 		// in real mode ctrack may be NULL or not NULL, conntrack_replay is equal to ctrack
-		if (current_app_profile && *current_app_profile &&
-			(app_dpl = dp_list_search_name(&params.desync_profiles, current_app_profile)))
-			app_profile_name = app_dpl->dp.name;
-
 		if (!params.ctrack_disable)
 		{
 			ConntrackPoolPurge(&params.conntrack);
@@ -1313,8 +1315,22 @@ static bool play_prolog(
 		// A flow event may arrive after the first packet. Re-select once when
 		// app ownership becomes known, then keep the chosen profile cached for
 		// the rest of the connection.
-		if (app_profile_name && ps->ctrack && ps->ctrack->app_profile_name != app_profile_name)
-			ps->dp = NULL;
+		if (ps->ctrack)
+		{
+			if (process_name && (!ps->ctrack->process_name || strcmp(ps->ctrack->process_name, process_name)))
+			{
+				char *copy = strdup(process_name);
+				if (copy)
+				{
+					free(ps->ctrack->process_name);
+					ps->ctrack->process_name = copy;
+					ps->dp = NULL;
+				}
+				else
+					DLOG_ERR("strdup(process_name): out of memory\n");
+			}
+			if (!process_name) process_name = ps->ctrack->process_name;
+		}
 		// in absence of conntrack guess direction by presence of interface names. won't work on BSD
 		ps->bReverseFixed = ps->ctrack ? (ps->bReverse ^ params.server) : (ps->bReverse = ifin && *ifin && (!ifout || !*ifout));
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
@@ -1345,13 +1361,9 @@ static bool play_prolog(
 					}
 				}
 			}
-			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark);
+			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, process_name);
 			if (ps->ctrack)
-			{
 				ps->ctrack->dp = ps->dp;
-				if (app_profile_name)
-					ps->ctrack->app_profile_name = app_profile_name;
-			}
 		}
 		if (!ps->dp) return false; // should never happen
 
@@ -1434,7 +1446,8 @@ static bool dp_rediscovery(struct play_state *ps)
 		struct desync_profile *dp_prev = ps->dp;
 		// search for desync profile again. it may have changed.
 		ps->dp = dp_find(&params.desync_profiles, ps->dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF,
-			host, bHostIsIp, ps->l7proto, ps->ssid, ps->fwmark);
+			host, bHostIsIp, ps->l7proto, ps->ssid, ps->fwmark,
+			ps->ctrack_replay ? ps->ctrack_replay->process_name : NULL);
 		if (ps->ctrack_replay)
 			ps->ctrack_replay->dp = ps->dp;
 		if (!ps->dp) return false; // should never happen
@@ -2142,7 +2155,7 @@ static uint8_t dpi_desync_icmp_packet(
 			dis->ip ? &dis->ip->ip_src : NULL, dis->ip6 ? &dis->ip6->ip6_src : NULL,
 			0, dis->icmp->icmp_type, dis->icmp->icmp_code,
 			hostname, hostname_is_ip,
-			L7_UNKNOWN, ssid, fwmark);
+			L7_UNKNOWN, ssid, fwmark, ctrack ? ctrack->process_name : NULL);
 		if (ctrack) ctrack->dp = dp;
 		if (!dp) return verdict; // should never happen
 	}
@@ -2224,7 +2237,7 @@ static uint8_t dpi_desync_ip_packet(
 		dis->ip ? &dis->ip->ip_src : NULL, dis->ip6 ? &dis->ip6->ip6_src : NULL,
 		0, 0xFF, 0xFF,
 		hostname, hostname_is_ip,
-		L7_UNKNOWN, ssid, fwmark);
+		L7_UNKNOWN, ssid, fwmark, NULL);
 	if (!dp) return verdict; // should never happen
 	if (hostname && dp->hostlist_auto)
 	{

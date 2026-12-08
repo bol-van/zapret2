@@ -58,12 +58,20 @@ static volatile sig_atomic_t bReload = false;
 volatile sig_atomic_t bQuit = false;
 
 #ifdef __CYGWIN__
-static bool winapp_named_profile_exists(const char *name)
+static bool winapp_validate_applist_filters(struct desync_profile_list_head *head)
 {
 	struct desync_profile_list *p;
-	LIST_FOREACH(p, &params.desync_profiles, next)
-		if (p->dp.name && !strcmp(p->dp.name, name)) return true;
-	return false;
+	LIST_FOREACH(p, head, next)
+	{
+		struct str_list *item;
+		LIST_FOREACH(item, &p->dp.filter_applist, next)
+			if (!winapp_applist_exists(item->str))
+			{
+				DLOG_ERR("profile %u references unknown applist '%s'\n", p->dp.n, item->str);
+				return false;
+			}
+	}
+	return true;
 }
 #endif
 
@@ -1024,11 +1032,11 @@ static int win_main(void)
 					mark = 0;
 					modlen = RECONSTRUCT_MAX_SIZE;
 					#ifdef __CYGWIN__
-					dpi_desync_set_app_profile(winapp_profile_for_packet(packet, packet_len, wa[n].Outbound));
+					dpi_desync_set_process_name(winapp_process_for_packet(packet, packet_len, wa[n].Outbound));
 					#endif
 					verdict = processPacketData(&mark, wa[n].Outbound ? "" : ifname, wa[n].Outbound ? ifname : "", packet, packet_len, mod, &modlen);
 					#ifdef __CYGWIN__
-					dpi_desync_set_app_profile(NULL);
+					dpi_desync_set_process_name(NULL);
 					#endif
 				}
 				switch (verdict & VERDICT_MASK)
@@ -1897,8 +1905,7 @@ static void exithelp(void)
 		" --wf-raw=<filter>|@<filename>\t\t\t\t; full raw windivert filter string or filename. replaces --wf-tcp,--wf-udp,--wf-raw-part\n"
 		" --wf-dup-check=0|1\t\t\t\t\t; 1 (default) = do not allow duplicate winws2 instances with the same wf filter\n"
 		" --wf-save=<filename>\t\t\t\t\t; save windivert filter string to a file and exit\n"
-		" --app-profile=<exe_path>=<profile_name>\t\t; route an executable to a named strategy profile\n"
-		" --app-profile-file=<filename>\t\t\t; load executable-to-profile rules, one per line\n"
+		" --applist=<name>:<exe_list>|@<filename>\t\t; define a named process executable list\n"
 		"\nLOGICAL NETWORK FILTER:\n"
 		" --ssid-filter=ssid1[,ssid2,ssid3,...]\t\t\t; enable winws2 only if any of specified wifi SSIDs connected\n"
 		" --ssid-filter-neg=[0|1]\t\t\t\t; invert SSID filter\n"
@@ -1927,6 +1934,9 @@ static void exithelp(void)
 #ifdef HAS_FILTER_SSID
 		" --filter-ssid=ssid1[,ssid2,ssid3,...]\t\t\t; per profile wifi SSID filter\n"
 		" --filter-ssid-neg=[0|1]\t\t\t\t; invert SSID filter\n"
+#endif
+#ifdef __CYGWIN__
+		" --filter-applist=[~]name[,name,...]\t\t\t; per profile process list filter; ~ selects processes not in the lists\n"
 #endif
 #ifdef __linux__
 		" --filter-mark=mark[/mask]\t\t\t\t; filter by fwmark. mark and mask can be decimal or 0xHEX\n"
@@ -2085,6 +2095,9 @@ enum opt_indices {
 	IDX_FILTER_SSID,
 	IDX_FILTER_SSID_NEG,
 #endif
+#ifdef __CYGWIN__
+	IDX_FILTER_APPLIST,
+#endif
 #ifdef __linux__
 	IDX_FILTER_MARK,
 #endif
@@ -2123,8 +2136,7 @@ enum opt_indices {
 	IDX_NLM_FILTER,
 	IDX_NLM_FILTER_NEG,
 	IDX_NLM_LIST,
-	IDX_APP_PROFILE,
-	IDX_APP_PROFILE_FILE,
+	IDX_APPLIST,
 #endif
 	IDX_LAST
 };
@@ -2197,6 +2209,9 @@ static const struct option long_options[] = {
 	[IDX_FILTER_SSID] = {"filter-ssid", required_argument, 0, 0},
 	[IDX_FILTER_SSID_NEG] = {"filter-ssid-neg", optional_argument, 0, 0},
 #endif
+#ifdef __CYGWIN__
+	[IDX_FILTER_APPLIST] = {"filter-applist", required_argument, 0, 0},
+#endif
 #ifdef __linux__
 	[IDX_FILTER_MARK] = {"filter-mark", required_argument, 0, 0},
 #endif
@@ -2235,8 +2250,7 @@ static const struct option long_options[] = {
 	[IDX_NLM_FILTER] = {"nlm-filter", required_argument, 0, 0},
 	[IDX_NLM_FILTER_NEG] = {"nlm-filter-neg", optional_argument, 0, 0},
 	[IDX_NLM_LIST] = {"nlm-list", optional_argument, 0, 0},
-	[IDX_APP_PROFILE] = {"app-profile", required_argument, 0, 0},
-	[IDX_APP_PROFILE_FILE] = {"app-profile-file", required_argument, 0, 0},
+	[IDX_APPLIST] = {"applist", required_argument, 0, 0},
 #endif
 	[IDX_LAST] = {NULL, 0, NULL, 0},
 };
@@ -2915,6 +2929,22 @@ int main(int argc, char **argv)
 			dp->b_filter_ssid_neg = true;
 			break;
 #endif
+#ifdef __CYGWIN__
+		case IDX_FILTER_APPLIST:
+			{
+				bool neg = optarg[0] == '~';
+				char *value = optarg + (neg ? 1 : 0);
+				if (!*value || (dp->b_filter_applist && dp->filter_applist_neg != neg) ||
+					!parse_strlist(value, &dp->filter_applist) || LIST_EMPTY(&dp->filter_applist))
+				{
+					DLOG_ERR("bad --filter-applist value\n");
+					exit_clean(1);
+				}
+				dp->filter_applist_neg = neg;
+				dp->b_filter_applist = true;
+			}
+			break;
+#endif
 #ifdef __linux__
 		case IDX_FILTER_MARK:
 			{
@@ -3204,17 +3234,10 @@ fmark_err:
 				exit_clean(1);
 			}
 			exit_clean(0);
-		case IDX_APP_PROFILE:
-			if (!winapp_add_rule(optarg))
+		case IDX_APPLIST:
+			if (!winapp_add_applist(optarg))
 			{
-				DLOG_ERR("bad --app-profile rule. expected <exe_path>=<profile_name>\n");
-				exit_clean(1);
-			}
-			break;
-		case IDX_APP_PROFILE_FILE:
-			if (!winapp_load_rules(optarg))
-			{
-				DLOG_ERR("could not load app profile rules from '%s'\n", optarg);
+				DLOG_ERR("bad --applist value: %s\n", optarg);
 				exit_clean(1);
 			}
 			break;
@@ -3286,7 +3309,8 @@ fmark_err:
 		exit_clean(1);
 	}
 #ifdef __CYGWIN__
-	if (!winapp_validate_rules(winapp_named_profile_exists))
+	if (!winapp_validate_applist_filters(&params.desync_profiles) ||
+		!winapp_validate_applist_filters(&params.desync_templates))
 		exit_clean(1);
 #endif
 

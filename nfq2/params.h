@@ -66,6 +66,10 @@ struct desync_profile
 	struct icmp_filters_head icf;
 	struct ipp_filters_head ipf;
 	uint64_t filter_l7;	// L7_PROTO_* bits
+#ifdef __CYGWIN__
+	struct str_list_head filter_applist;
+	bool b_filter_applist, filter_applist_neg;
+#endif
 
 #ifdef HAS_FILTER_SSID
 	// per profile ssid filter

@@ -4,75 +4,87 @@
 
 #include <windows.h>
 #include "windivert/windivert.h"
+#define HASH_NONFATAL_OOM 1
+#define HASH_FUNCTION HASH_BER
+#include "uthash.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <wchar.h>
+#include <limits.h>
 
 extern int DLOG_ERR(const char *format, ...);
 extern uint32_t w_win32_error;
+extern bool is_identifier(const char *p);
 
-#define WINAPP_RULE_MAX 256
-#define WINAPP_FLOW_MAX 8192
-#define WINAPP_FLOW_BUCKETS 16384
 #define WINAPP_PATH_MAX 4096
 
-struct winapp_rule
+typedef LONG (NTAPI *winapp_nt_query_system_information_t)(ULONG, PVOID, ULONG, PULONG);
+
+struct winapp_system_process_id_information
 {
-	wchar_t *path;
-	char *profile;
+	HANDLE process_id;
+	struct
+	{
+		USHORT length;
+		USHORT maximum_length;
+		PWSTR buffer;
+	} image_name;
 };
 
-struct winapp_flow
+struct winapp_string
 {
-	UINT64 endpoint_id;
-	UINT8 protocol;
+	char *name;
+	UT_hash_handle hh;
+};
+
+struct winapp_applist
+{
+	char *name;
+	struct winapp_string *items;
+	UT_hash_handle hh;
+};
+
+struct winapp_flow_key
+{
 	UINT8 ipv6;
+	UINT8 protocol;
 	UINT32 local_addr[4];
 	UINT32 remote_addr[4];
 	UINT16 local_port;
 	UINT16 remote_port;
-	INT32 next;
-	const char *profile;
-	bool used;
 };
 
-static struct winapp_rule rules[WINAPP_RULE_MAX];
-static size_t rule_count;
-static struct winapp_flow flows[WINAPP_FLOW_MAX];
-static INT32 flow_buckets[WINAPP_FLOW_BUCKETS];
-static INT32 flow_free[WINAPP_FLOW_MAX];
-static size_t flow_free_count;
-static bool flow_table_full_logged;
+struct winapp_flow
+{
+	struct winapp_flow_key key;
+	UINT64 endpoint_id;
+	const char *process_name;	// points into process_names and lives until winapp_cleanup()
+	UT_hash_handle hh;
+};
+
+static struct winapp_applist *applists;
+static struct winapp_string *process_names;
+static struct winapp_flow *flows;
 static CRITICAL_SECTION flow_lock;
 static bool flow_lock_ready;
 static HANDLE flow_handle;
 static HANDLE flow_thread;
-static volatile LONG flow_stop_requested;
+static HANDLE flow_io_event;
+static HANDLE flow_stop_event;
+static OVERLAPPED flow_ovl;
+static bool flow_table_full_logged;
+static bool hash_oom;
 
-static wchar_t *normalize_path_w(const wchar_t *path)
+static void winapp_hash_oom(void *item)
 {
-	wchar_t full[WINAPP_PATH_MAX];
-	wchar_t *copy;
-	DWORD n = GetFullPathNameW(path, WINAPP_PATH_MAX, full, NULL);
-	if (!n || n >= WINAPP_PATH_MAX)
-		return NULL;
-	for (wchar_t *p = full; *p; p++) if (*p == L'/') *p = L'\\';
-	CharLowerBuffW(full, n);
-	copy = malloc((wcslen(full) + 1) * sizeof(*copy));
-	if (copy) wcscpy(copy, full);
-	return copy;
+	(void)item;
+	hash_oom = true;
 }
 
-static wchar_t *normalize_path_utf8(const char *path)
-{
-	int n;
-	wchar_t wide[WINAPP_PATH_MAX];
-	if (!path || !(n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, WINAPP_PATH_MAX)))
-		return NULL;
-	return normalize_path_w(wide);
-}
+#undef uthash_nonfatal_oom
+#define uthash_nonfatal_oom(item) winapp_hash_oom(item)
 
 static void trim(char *s)
 {
@@ -83,279 +95,415 @@ static void trim(char *s)
 	if (p != s) memmove(s, p, strlen(p) + 1);
 }
 
-bool winapp_add_rule(const char *spec)
+static char *process_name_from_wide(const wchar_t *path)
 {
-	char *tmp, *sep;
-	if (!spec || !(tmp = strdup(spec))) return false;
-	sep = strrchr(tmp, '=');
-	if (!sep || sep == tmp || !sep[1])
+	const wchar_t *base = path, *p;
+	wchar_t *lower;
+	char *utf8;
+	int n;
+
+	for (p = path; *p; p++)
+		if (*p == L'\\' || *p == L'/') base = p + 1;
+	if (!*base) return NULL;
+
+	lower = malloc((wcslen(base) + 1) * sizeof(*lower));
+	if (!lower) return NULL;
+	wcscpy(lower, base);
+	CharLowerBuffW(lower, (DWORD)wcslen(lower));
+	n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, lower, -1, NULL, 0, NULL, NULL);
+	if (!n || !(utf8 = malloc((size_t)n)))
 	{
-		free(tmp);
+		free(lower);
+		return NULL;
+	}
+	if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, lower, -1, utf8, n, NULL, NULL))
+	{
+		free(lower);
+		free(utf8);
+		return NULL;
+	}
+	free(lower);
+	return utf8;
+}
+
+static char *normalize_process_name(const char *input)
+{
+	wchar_t wide[WINAPP_PATH_MAX];
+	if (!input || !*input || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+		input, -1, wide, WINAPP_PATH_MAX)) return NULL;
+	return process_name_from_wide(wide);
+}
+
+static struct winapp_applist *applist_get_or_add(const char *name)
+{
+	struct winapp_applist *list;
+	HASH_FIND_STR(applists, name, list);
+	if (list) return list;
+	if (!(list = calloc(1, sizeof(*list))) || !(list->name = strdup(name)))
+	{
+		free(list);
+		return NULL;
+	}
+	hash_oom = false;
+	HASH_ADD_STR(applists, name, list);
+	if (hash_oom)
+	{
+		free(list->name);
+		free(list);
+		return NULL;
+	}
+	return list;
+}
+
+static const char *intern_process_name(const char *name)
+{
+	struct winapp_string *item;
+	HASH_FIND_STR(process_names, name, item);
+	if (item) return item->name;
+	if (!(item = calloc(1, sizeof(*item))) || !(item->name = strdup(name)))
+	{
+		free(item);
+		return NULL;
+	}
+	hash_oom = false;
+	HASH_ADD_STR(process_names, name, item);
+	if (hash_oom)
+	{
+		free(item->name);
+		free(item);
+		return NULL;
+	}
+	return item->name;
+}
+
+static bool applist_add_process(struct winapp_applist *list, const char *input)
+{
+	struct winapp_string *item = NULL;
+	char *normalized = normalize_process_name(input);
+	const char *interned;
+	if (!normalized) return false;
+	HASH_FIND_STR(list->items, normalized, item);
+	if (item)
+	{
+		free(normalized);
+		return true;
+	}
+	interned = intern_process_name(normalized);
+	free(normalized);
+	if (!interned || !(item = calloc(1, sizeof(*item))) || !(item->name = strdup(interned)))
+	{
+		free(item);
 		return false;
 	}
-	*sep++ = 0;
-	trim(tmp);
-	trim(sep);
-	if (!*tmp || !*sep)
+	hash_oom = false;
+	HASH_ADD_STR(list->items, name, item);
+	if (hash_oom)
 	{
-		free(tmp);
+		free(item->name);
+		free(item);
 		return false;
 	}
-	wchar_t *path = normalize_path_utf8(tmp);
-	if (!path)
-	{
-		free(tmp);
-		return false;
-	}
-	for (size_t i = 0; i < rule_count; i++)
-	{
-		if (!wcscmp(rules[i].path, path))
-		{
-			char *profile = strdup(sep);
-			if (!profile)
-			{
-				free(path);
-				free(tmp);
-				return false;
-			}
-			free(rules[i].profile);
-			rules[i].profile = profile;
-			free(path);
-			free(tmp);
-			return true;
-		}
-	}
-	if (rule_count >= WINAPP_RULE_MAX)
-	{
-		free(path);
-		free(tmp);
-		return false;
-	}
-	rules[rule_count].path = path;
-	rules[rule_count].profile = strdup(sep);
-	free(tmp);
-	if (!rules[rule_count].profile)
-	{
-		free(rules[rule_count].path);
-		rules[rule_count].path = NULL;
-		return false;
-	}
-	rule_count++;
 	return true;
 }
 
-bool winapp_load_rules(const char *filename)
+static bool applist_load_file(struct winapp_applist *list, const char *filename)
 {
 	FILE *f = fopen(filename, "r");
-	char line[WINAPP_PATH_MAX + 512];
-	bool ok = true;
+	char line[WINAPP_PATH_MAX];
+	bool first_line = true, ok = true;
 	if (!f) return false;
 	while (fgets(line, sizeof(line), f))
 	{
 		if (!strchr(line, '\n') && !feof(f))
 		{
-			DLOG_ERR("app profile rule is too long in '%s'\n", filename);
+			DLOG_ERR("process name is too long in applist '%s'\n", filename);
 			ok = false;
 			break;
 		}
+		if (first_line && strlen(line) >= 3 && (unsigned char)line[0] == 0xEF &&
+			(unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF)
+			memmove(line, line + 3, strlen(line + 3) + 1);
+		first_line = false;
 		trim(line);
 		if (!*line || *line == '#') continue;
-		if (!winapp_add_rule(line))
+		if (!applist_add_process(list, line))
 		{
-			DLOG_ERR("bad --app-profile-file rule: %s\n", line);
+			DLOG_ERR("invalid process name in applist '%s': %s\n", filename, line);
 			ok = false;
 			break;
 		}
 	}
+	if (ferror(f)) ok = false;
 	fclose(f);
 	return ok;
 }
 
-bool winapp_has_rules(void)
+bool winapp_add_applist(const char *spec)
 {
-	return rule_count != 0;
-}
-
-bool winapp_validate_rules(winapp_profile_exists_fn profile_exists)
-{
-	for (size_t i = 0; i < rule_count; i++)
+	char *copy, *sep, *p;
+	struct winapp_applist *list;
+	bool ok = true;
+	if (!spec || !(copy = strdup(spec))) return false;
+	sep = strchr(copy, ':');
+	if (!sep || sep == copy || !sep[1])
 	{
-		if (!profile_exists || !profile_exists(rules[i].profile))
+		free(copy);
+		return false;
+	}
+	*sep++ = 0;
+	trim(copy);
+	if (!is_identifier(copy) || !(list = applist_get_or_add(copy)))
+	{
+		free(copy);
+		return false;
+	}
+	if (*sep == '@')
+		ok = sep[1] && applist_load_file(list, sep + 1);
+	else
+	{
+		p = sep;
+		while (p)
 		{
-			DLOG_ERR("app profile rule references unknown profile '%s'\n", rules[i].profile);
-			return false;
+			char *end = strchr(p, ',');
+			if (end) *end = 0;
+			trim(p);
+			if (!*p || !applist_add_process(list, p))
+			{
+				ok = false;
+				break;
+			}
+			p = end ? end + 1 : NULL;
 		}
 	}
-	return true;
+	free(copy);
+	return ok;
 }
 
-bool winapp_is_app_only_profile(const char *name)
+bool winapp_applist_exists(const char *name)
 {
+	struct winapp_applist *list;
 	if (!name) return false;
-	for (size_t i = 0; i < rule_count; i++)
-		if (!strcmp(rules[i].profile, name)) return true;
+	HASH_FIND_STR(applists, name, list);
+	return list != NULL && list->items != NULL;
+}
+
+bool winapp_process_in_list(const char *list_name, const char *process_name)
+{
+	struct winapp_applist *list;
+	struct winapp_string *item;
+	if (!list_name || !process_name) return false;
+	HASH_FIND_STR(applists, list_name, list);
+	if (!list) return false;
+	HASH_FIND_STR(list->items, process_name, item);
+	return item != NULL;
+}
+
+static bool process_in_any_applist(const char *process_name)
+{
+	struct winapp_applist *list, *list_tmp;
+	struct winapp_string *item;
+	HASH_ITER(hh, applists, list, list_tmp)
+	{
+		HASH_FIND_STR(list->items, process_name, item);
+		if (item) return true;
+	}
 	return false;
 }
 
-static const char *profile_for_pid(UINT32 pid)
+static char *process_name_for_pid(UINT32 pid)
 {
 	HANDLE process;
 	wchar_t path[WINAPP_PATH_MAX];
-	DWORD n = sizeof(path);
-	wchar_t *normalized;
-	const char *profile = NULL;
-	if (!pid || !(process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid))) return NULL;
-	n = WINAPP_PATH_MAX;
-	if (!QueryFullProcessImageNameW(process, 0, path, &n))
+	DWORD n = WINAPP_PATH_MAX;
+	char *name;
+	if (!pid) return NULL;
+	process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+	if (process)
 	{
+		if (QueryFullProcessImageNameW(process, 0, path, &n))
+		{
+			CloseHandle(process);
+			return process_name_from_wide(path);
+		}
 		CloseHandle(process);
-		return NULL;
 	}
-	CloseHandle(process);
-	normalized = normalize_path_w(path);
-	if (!normalized) return NULL;
-	for (size_t i = 0; i < rule_count; i++)
+
+	// Some processes cannot be opened even with limited query access. Ask the
+	// kernel for the image path by PID as a best-effort fallback. This class is
+	// undocumented, so retain the documented API above as the primary path.
 	{
-		if (!wcscmp(normalized, rules[i].path))
+		HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+		FARPROC query_proc = ntdll ? GetProcAddress(ntdll, "NtQuerySystemInformation") : NULL;
+		winapp_nt_query_system_information_t query = NULL;
+		struct winapp_system_process_id_information info;
+		wchar_t *buffer;
+		const ULONG buffer_size = 65534;
+		LONG status;
+		if (sizeof(query) == sizeof(query_proc)) memcpy(&query, &query_proc, sizeof(query));
+		if (!query || !(buffer = calloc(buffer_size / sizeof(*buffer) + 1, sizeof(*buffer)))) return NULL;
+		memset(&info, 0, sizeof(info));
+		info.process_id = (HANDLE)(ULONG_PTR)pid;
+		info.image_name.buffer = buffer;
+		info.image_name.maximum_length = (USHORT)buffer_size;
+		status = query(88 /* SystemProcessIdInformation */, &info, sizeof(info), NULL);
+		if (status >= 0 && info.image_name.buffer == buffer &&
+			info.image_name.length <= info.image_name.maximum_length &&
+			(info.image_name.length % sizeof(*buffer)) == 0)
 		{
-			profile = rules[i].profile;
-			break;
+			buffer[info.image_name.length / sizeof(*buffer)] = 0;
+			name = process_name_from_wide(buffer);
+			free(buffer);
+			return name;
 		}
+		free(buffer);
 	}
-	free(normalized);
-	return profile;
+	return NULL;
 }
 
-static UINT32 flow_hash(const UINT32 *local_addr, const UINT32 *remote_addr,
-	UINT16 local_port, UINT16 remote_port, UINT8 protocol, bool ipv6)
+static void flow_key_from_event(struct winapp_flow_key *key, const WINDIVERT_ADDRESS *addr)
 {
-	const UINT8 *bytes = (const UINT8 *)local_addr;
-	UINT32 h = 2166136261u;
-	for (size_t i = 0; i < 16; i++) h = (h ^ bytes[i]) * 16777619u;
-	bytes = (const UINT8 *)remote_addr;
-	for (size_t i = 0; i < 16; i++) h = (h ^ bytes[i]) * 16777619u;
-	h = (h ^ (UINT8)local_port) * 16777619u;
-	h = (h ^ (UINT8)(local_port >> 8)) * 16777619u;
-	h = (h ^ (UINT8)remote_port) * 16777619u;
-	h = (h ^ (UINT8)(remote_port >> 8)) * 16777619u;
-	h = (h ^ protocol) * 16777619u;
-	h = (h ^ (UINT8)ipv6) * 16777619u;
-	return h % WINAPP_FLOW_BUCKETS;
+	memset(key, 0, sizeof(*key));
+	key->ipv6 = addr->IPv6;
+	key->protocol = addr->Flow.Protocol;
+	memcpy(key->local_addr, addr->Flow.LocalAddr, sizeof(key->local_addr));
+	memcpy(key->remote_addr, addr->Flow.RemoteAddr, sizeof(key->remote_addr));
+	key->local_port = addr->Flow.LocalPort;
+	key->remote_port = addr->Flow.RemotePort;
 }
 
-static bool flow_tuple_matches(const struct winapp_flow *f, const UINT32 *local_addr,
-	const UINT32 *remote_addr, UINT16 local_port, UINT16 remote_port, UINT8 protocol, bool ipv6)
+static bool receive_flow_event(WINDIVERT_ADDRESS *addr)
 {
-	return f->used && f->protocol == protocol && f->ipv6 == ipv6 &&
-		f->local_port == local_port && f->remote_port == remote_port &&
-		!memcmp(f->local_addr, local_addr, sizeof(f->local_addr)) &&
-		!memcmp(f->remote_addr, remote_addr, sizeof(f->remote_addr));
-}
+	UINT addr_len = sizeof(*addr);
+	UINT received;
+	DWORD completed;
+	DWORD wait_result;
+	HANDLE waits[2] = { flow_stop_event, flow_io_event };
+	BOOL ok;
 
-static void remove_flow(UINT64 endpoint_id, const UINT32 *local_addr, const UINT32 *remote_addr,
-	UINT16 local_port, UINT16 remote_port, UINT8 protocol, bool ipv6)
-{
-	UINT32 bucket = flow_hash(local_addr, remote_addr, local_port, remote_port, protocol, ipv6);
-	INT32 *link = &flow_buckets[bucket];
-	while (*link >= 0)
+	memset(&flow_ovl, 0, sizeof(flow_ovl));
+	flow_ovl.hEvent = flow_io_event;
+	ResetEvent(flow_io_event);
+	ok = WinDivertRecvEx(flow_handle, NULL, 0, &received, 0, addr, &addr_len, &flow_ovl);
+	if (!ok)
 	{
-		struct winapp_flow *f = &flows[*link];
-		if (f->endpoint_id == endpoint_id && flow_tuple_matches(f, local_addr, remote_addr,
-			local_port, remote_port, protocol, ipv6))
+		if (GetLastError() != ERROR_IO_PENDING) return false;
+		wait_result = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
+		if (wait_result == WAIT_OBJECT_0)
 		{
-			INT32 index = *link;
-			*link = f->next;
-			memset(f, 0, sizeof(*f));
-			flow_free[flow_free_count++] = index;
-			return;
+			CancelIoEx(flow_handle, &flow_ovl);
+			GetOverlappedResult(flow_handle, &flow_ovl, &completed, TRUE);
+			return false;
 		}
-		link = &f->next;
+		if (wait_result != WAIT_OBJECT_0 + 1 ||
+			!GetOverlappedResult(flow_handle, &flow_ovl, &completed, FALSE))
+			return false;
 	}
+	return addr_len >= sizeof(*addr);
 }
 
 static DWORD WINAPI flow_worker(LPVOID ignored)
 {
 	WINDIVERT_ADDRESS addr;
 	(void)ignored;
-	while (!InterlockedCompareExchange(&flow_stop_requested, 0, 0))
+	while (WaitForSingleObject(flow_stop_event, 0) == WAIT_TIMEOUT)
 	{
-		if (!WinDivertRecv(flow_handle, NULL, 0, NULL, &addr))
+		struct winapp_flow_key key;
+		struct winapp_flow *flow;
+		char *process_name = NULL;
+		const char *interned = NULL;
+		if (!receive_flow_event(&addr))
 		{
-			if (InterlockedCompareExchange(&flow_stop_requested, 0, 0)) break;
+			if (WaitForSingleObject(flow_stop_event, 0) != WAIT_TIMEOUT) break;
 			Sleep(10);
 			continue;
 		}
-		const char *profile = NULL;
-		const UINT32 *local_addr = addr.Flow.LocalAddr;
-		const UINT32 *remote_addr = addr.Flow.RemoteAddr;
-		UINT16 local_port = addr.Flow.LocalPort;
-		UINT16 remote_port = addr.Flow.RemotePort;
-		UINT8 protocol = addr.Flow.Protocol;
-		bool ipv6 = addr.IPv6;
+		flow_key_from_event(&key, &addr);
 		if (addr.Event == WINDIVERT_EVENT_FLOW_ESTABLISHED && addr.Flow.ProcessId)
-			profile = profile_for_pid(addr.Flow.ProcessId);
+			process_name = process_name_for_pid(addr.Flow.ProcessId);
+		if (process_name && !process_in_any_applist(process_name))
+		{
+			free(process_name);
+			continue;
+		}
+
 		EnterCriticalSection(&flow_lock);
+		HASH_FIND(hh, flows, &key, sizeof(key), flow);
 		if (addr.Event == WINDIVERT_EVENT_FLOW_DELETED)
 		{
-			remove_flow(addr.Flow.EndpointId, local_addr, remote_addr,
-				local_port, remote_port, protocol, ipv6);
-		}
-		else if (addr.Event == WINDIVERT_EVENT_FLOW_ESTABLISHED && addr.Flow.ProcessId)
-		{
-			if (profile)
+			if (flow && flow->endpoint_id == addr.Flow.EndpointId)
 			{
-				if (!flow_free_count)
+				HASH_DEL(flows, flow);
+				free(flow);
+			}
+		}
+		else if (addr.Event == WINDIVERT_EVENT_FLOW_ESTABLISHED && process_name)
+		{
+			interned = intern_process_name(process_name);
+			if (interned)
+			{
+				if (flow)
+					HASH_DEL(flows, flow);
+				else
+					flow = calloc(1, sizeof(*flow));
+				if (flow)
 				{
-					if (!flow_table_full_logged)
+					flow->key = key;
+					flow->endpoint_id = addr.Flow.EndpointId;
+					flow->process_name = interned;
+					hash_oom = false;
+					HASH_ADD(hh, flows, key, sizeof(flow->key), flow);
+					if (hash_oom)
 					{
-						DLOG_ERR("per-app flow table is full; new app flows will use global profiles\n");
-						flow_table_full_logged = true;
+						DLOG_ERR("could not add process flow to hash table\n");
+						free(flow);
 					}
-					LeaveCriticalSection(&flow_lock);
-					continue;
 				}
-				INT32 i = flow_free[--flow_free_count];
-				struct winapp_flow *f = &flows[i];
-				memset(f, 0, sizeof(*f));
-				f->endpoint_id = addr.Flow.EndpointId;
-				f->protocol = protocol;
-				f->ipv6 = ipv6;
-				memcpy(f->local_addr, local_addr, sizeof(f->local_addr));
-				memcpy(f->remote_addr, remote_addr, sizeof(f->remote_addr));
-				f->local_port = local_port;
-				f->remote_port = remote_port;
-				UINT32 bucket = flow_hash(f->local_addr, f->remote_addr, local_port, remote_port, protocol, ipv6);
-				f->next = flow_buckets[bucket];
-				flow_buckets[bucket] = i;
-				f->profile = profile;
-				f->used = true;
+				else
+					DLOG_ERR("could not allocate process flow entry; using global profiles\n");
+			}
+			else
+			{
+				if (!flow_table_full_logged)
+				{
+					DLOG_ERR("could not allocate process flow entry; using global profiles\n");
+					flow_table_full_logged = true;
+				}
 			}
 		}
 		LeaveCriticalSection(&flow_lock);
+		free(process_name);
 	}
 	return 0;
 }
 
 bool winapp_flow_start(void)
 {
-	if (!rule_count) return true;
+	if (!applists) return true;
 	if (!flow_lock_ready)
 	{
 		InitializeCriticalSection(&flow_lock);
 		flow_lock_ready = true;
 	}
-	memset(flows, 0, sizeof(flows));
-	for (size_t i = 0; i < WINAPP_FLOW_BUCKETS; i++) flow_buckets[i] = -1;
-	for (size_t i = 0; i < WINAPP_FLOW_MAX; i++) flow_free[i] = (INT32)(WINAPP_FLOW_MAX - i - 1);
-	flow_free_count = WINAPP_FLOW_MAX;
-	flow_table_full_logged = false;
-	InterlockedExchange(&flow_stop_requested, 0);
+	flow_io_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+	flow_stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+	if (!flow_io_event || !flow_stop_event)
+	{
+		DWORD error = GetLastError();
+		if (flow_io_event) CloseHandle(flow_io_event);
+		if (flow_stop_event) CloseHandle(flow_stop_event);
+		flow_io_event = flow_stop_event = NULL;
+		w_win32_error = error;
+		SetLastError(error);
+		return false;
+	}
 	flow_handle = WinDivertOpen("true", WINDIVERT_LAYER_FLOW, 0,
 		WINDIVERT_FLAG_SNIFF | WINDIVERT_FLAG_RECV_ONLY);
 	if (flow_handle == INVALID_HANDLE_VALUE)
 	{
 		DWORD error = GetLastError();
 		flow_handle = NULL;
+		CloseHandle(flow_io_event); CloseHandle(flow_stop_event);
+		flow_io_event = flow_stop_event = NULL;
 		w_win32_error = error;
 		SetLastError(error);
 		DLOG_ERR("cannot open WinDivert flow layer (error %lu)\n", error);
@@ -365,11 +513,12 @@ bool winapp_flow_start(void)
 	if (!flow_thread)
 	{
 		DWORD error = GetLastError();
+		WinDivertClose(flow_handle); flow_handle = NULL;
+		CloseHandle(flow_io_event); CloseHandle(flow_stop_event);
+		flow_io_event = flow_stop_event = NULL;
 		w_win32_error = error;
 		SetLastError(error);
 		DLOG_ERR("cannot start WinDivert flow tracker (error %lu)\n", error);
-		WinDivertClose(flow_handle);
-		flow_handle = NULL;
 		return false;
 	}
 	return true;
@@ -377,36 +526,47 @@ bool winapp_flow_start(void)
 
 void winapp_flow_stop(void)
 {
-	if (flow_thread)
-		CancelSynchronousIo(flow_thread);
-	if (flow_handle)
-	{
-		InterlockedExchange(&flow_stop_requested, 1);
-		WinDivertClose(flow_handle);
-		flow_handle = NULL;
-	}
+	if (flow_stop_event) SetEvent(flow_stop_event);
+	if (flow_handle) CancelIoEx(flow_handle, &flow_ovl);
 	if (flow_thread)
 	{
 		WaitForSingleObject(flow_thread, INFINITE);
 		CloseHandle(flow_thread);
 		flow_thread = NULL;
 	}
+	if (flow_handle)
+	{
+		WinDivertClose(flow_handle);
+		flow_handle = NULL;
+	}
+	if (flow_io_event) CloseHandle(flow_io_event);
+	if (flow_stop_event) CloseHandle(flow_stop_event);
+	flow_io_event = flow_stop_event = NULL;
+	if (flow_lock_ready)
+	{
+		struct winapp_flow *flow, *flow_tmp;
+		EnterCriticalSection(&flow_lock);
+		HASH_ITER(hh, flows, flow, flow_tmp)
+		{
+			HASH_DEL(flows, flow);
+			free(flow);
+		}
+		LeaveCriticalSection(&flow_lock);
+	}
 }
 
-const char *winapp_profile_for_packet(const uint8_t *packet, size_t len, bool outbound)
+static bool packet_flow_key(struct winapp_flow_key *key, const uint8_t *packet, size_t len, bool outbound)
 {
 	PWINDIVERT_IPHDR ip = NULL;
 	PWINDIVERT_IPV6HDR ip6 = NULL;
 	PWINDIVERT_TCPHDR tcp = NULL;
 	PWINDIVERT_UDPHDR udp = NULL;
 	UINT8 protocol = 0;
+	UINT32 src_addr[4], dst_addr[4];
 	UINT16 sport, dport;
-	UINT32 src_addr[4], dst_addr[4], local_addr[4], remote_addr[4];
-	UINT16 local_port, remote_port;
 	bool ipv6;
-	INT32 index;
-	if (!rule_count || !flow_lock_ready || !WinDivertHelperParsePacket(packet, (UINT)len, &ip, &ip6, &protocol,
-		NULL, NULL, &tcp, &udp, NULL, NULL, NULL, NULL)) return NULL;
+	if (!packet || len > UINT_MAX || !WinDivertHelperParsePacket(packet, (UINT)len,
+		&ip, &ip6, &protocol, NULL, NULL, &tcp, &udp, NULL, NULL, NULL, NULL)) return false;
 	if (tcp)
 	{
 		sport = WinDivertHelperNtohs(tcp->SrcPort); dport = WinDivertHelperNtohs(tcp->DstPort);
@@ -415,12 +575,12 @@ const char *winapp_profile_for_packet(const uint8_t *packet, size_t len, bool ou
 	{
 		sport = WinDivertHelperNtohs(udp->SrcPort); dport = WinDivertHelperNtohs(udp->DstPort);
 	}
-	else return NULL;
+	else return false;
 	if (ip)
 	{
 		ipv6 = false;
-		// Flow addresses are IPv4-mapped IPv6 host-order words; WinDivert
-		// stores the least-significant 32-bit word at index 0.
+		// WinDivert's host-order IPv6 word array stores the least-significant
+		// word first, including the IPv4-mapped address used by FLOW events.
 		src_addr[0] = WinDivertHelperNtohl(ip->SrcAddr);
 		dst_addr[0] = WinDivertHelperNtohl(ip->DstAddr);
 		src_addr[1] = dst_addr[1] = 0x0000ffff;
@@ -432,46 +592,85 @@ const char *winapp_profile_for_packet(const uint8_t *packet, size_t len, bool ou
 		WinDivertHelperNtohIPv6Address(ip6->SrcAddr, src_addr);
 		WinDivertHelperNtohIPv6Address(ip6->DstAddr, dst_addr);
 	}
-	else return NULL;
+	else return false;
+
+	memset(key, 0, sizeof(*key));
+	key->ipv6 = ipv6;
+	key->protocol = protocol;
 	if (outbound)
 	{
-		memcpy(local_addr, src_addr, sizeof(local_addr));
-		memcpy(remote_addr, dst_addr, sizeof(remote_addr));
-		local_port = sport; remote_port = dport;
+		memcpy(key->local_addr, src_addr, sizeof(key->local_addr));
+		memcpy(key->remote_addr, dst_addr, sizeof(key->remote_addr));
+		key->local_port = sport; key->remote_port = dport;
 	}
 	else
 	{
-		memcpy(local_addr, dst_addr, sizeof(local_addr));
-		memcpy(remote_addr, src_addr, sizeof(remote_addr));
-		local_port = dport; remote_port = sport;
+		memcpy(key->local_addr, dst_addr, sizeof(key->local_addr));
+		memcpy(key->remote_addr, src_addr, sizeof(key->remote_addr));
+		key->local_port = dport; key->remote_port = sport;
 	}
+	return true;
+}
+
+const char *winapp_process_for_packet(const uint8_t *packet, size_t len, bool outbound)
+{
+	struct winapp_flow_key key;
+	struct winapp_flow *flow;
+	const char *process_name = NULL;
+	if (!flow_lock_ready || !packet_flow_key(&key, packet, len, outbound)) return NULL;
 	EnterCriticalSection(&flow_lock);
-	index = flow_buckets[flow_hash(local_addr, remote_addr, local_port, remote_port, protocol, ipv6)];
-	while (index >= 0)
-	{
-		struct winapp_flow *f = &flows[index];
-		if (flow_tuple_matches(f, local_addr, remote_addr, local_port, remote_port, protocol, ipv6))
-		{
-			const char *profile = f->profile;
-			LeaveCriticalSection(&flow_lock);
-			return profile;
-		}
-		index = f->next;
-	}
+	HASH_FIND(hh, flows, &key, sizeof(key), flow);
+	if (flow) process_name = flow->process_name;
 	LeaveCriticalSection(&flow_lock);
-	return NULL;
+	return process_name;
+}
+
+void winapp_cleanup(void)
+{
+	struct winapp_flow *flow, *flow_tmp;
+	struct winapp_applist *list, *list_tmp;
+	struct winapp_string *item, *item_tmp;
+	winapp_flow_stop();
+	HASH_ITER(hh, flows, flow, flow_tmp)
+	{
+		HASH_DEL(flows, flow);
+		free(flow);
+	}
+	HASH_ITER(hh, applists, list, list_tmp)
+	{
+		HASH_ITER(hh, list->items, item, item_tmp)
+		{
+			HASH_DEL(list->items, item);
+			free(item->name); free(item);
+		}
+		HASH_DEL(applists, list);
+		free(list->name); free(list);
+	}
+	HASH_ITER(hh, process_names, item, item_tmp)
+	{
+		HASH_DEL(process_names, item);
+		free(item->name); free(item);
+	}
+	if (flow_lock_ready)
+	{
+		DeleteCriticalSection(&flow_lock);
+		flow_lock_ready = false;
+	}
 }
 
 #else
 
-bool winapp_add_rule(const char *spec) { (void)spec; return false; }
-bool winapp_load_rules(const char *filename) { (void)filename; return false; }
-bool winapp_validate_rules(winapp_profile_exists_fn profile_exists) { (void)profile_exists; return true; }
-bool winapp_is_app_only_profile(const char *name) { (void)name; return false; }
-bool winapp_has_rules(void) { return false; }
+bool winapp_add_applist(const char *spec) { (void)spec; return false; }
+bool winapp_applist_exists(const char *name) { (void)name; return false; }
+bool winapp_process_in_list(const char *list_name, const char *process_name)
+{
+	(void)list_name; (void)process_name;
+	return false;
+}
 bool winapp_flow_start(void) { return true; }
 void winapp_flow_stop(void) {}
-const char *winapp_profile_for_packet(const uint8_t *packet, size_t len, bool outbound)
+void winapp_cleanup(void) {}
+const char *winapp_process_for_packet(const uint8_t *packet, size_t len, bool outbound)
 {
 	(void)packet; (void)len; (void)outbound;
 	return NULL;

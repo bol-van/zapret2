@@ -624,7 +624,7 @@ For UDP protocols-especially those where the port is not fixed-it is preferable 
 
 ### Separate strategies for Windows applications
 
-`winws2` can assign a named profile by an executable's full path. See the [per-application profile instructions](windows-app-profiles.md) for configuration and a launch example.
+`winws2` can filter profiles by named executable lists. See the [Windows process list instructions](windows-app-profiles.md) for configuration and a launch example.
 
 # nfqws2
 
@@ -723,6 +723,7 @@ Specific parameters for nfqws2:
  --filter-mark=mark[/mask]              ; profile filter: filter by packet mark. mark and mask can be decimal or 0xHEX
  --filter-ssid=ssid1[,ssid2,ssid3,...]  ; profile filter: WiFi network name (SSID)
  --filter-ssid-neg=[0|1]                ; profile filter: negate SSID filter
+ --filter-applist=[~]name[,name,...]    ; profile filter: executable belongs to a named list; ~ inverts the condition (Windows)
 ```
 
 Specific parameters for dvtws2:
@@ -754,8 +755,7 @@ Specific parameters for winws2:
  --wf-dup-check[=0|1]                   ; 1 (default) = do not allow duplicate winws2 instances with the same wf filter
  --wf-priority=<int>                    ; WinDivert filter priority -30000..30000 ( by default - 0 )
  --wf-save=<filename>                   ; save the final complete WinDivert filter to a file
- --app-profile=<exe_path>=<profile>      ; assign a named profile to an executable
- --app-profile-file=<filename>           ; load executable path and profile rules from a file
+ --applist=<name>:<exe1>,<exe2>|@<file>  ; define a named executable list (inline or one name per file line)
 LOGICAL NETWORK FILTER:
  --ssid-filter=ssid1[,ssid2,ssid3,...]  ; list of WiFi networks; interception is enabled only when connected to these, otherwise it is disabled.
  --ssid-filter-neg=[0|1]                ; negate WiFi network filter
