@@ -139,10 +139,13 @@ function ippxor(ctx, desync)
 	then
 		DLOG("ippxor: packet rebuild")
 		local raw_ip = reconstruct_dissect(desync.dis, {ip6_preserve_next=true})
-		local dis = dissect(raw_ip)
-		if not dis.ip and not dis.ip6 then
-			DLOG_ERR("ippxor: could not rebuild packet")
-			return
+		local dis = raw_ip and dissect(raw_ip)
+		if not dis or (not dis.ip and not dis.ip6) then
+			-- the payload is already xored and the l3 protocol number is already changed.
+			-- returning no verdict here leaves the aggregate verdict at PASS, C does not rebuild
+			-- the packet from dis, and the original packet with cleartext payload goes out
+			DLOG_ERR("ippxor: could not rebuild packet. dropping\n")
+			return VERDICT_DROP
 		end
 		desync.dis = dis
 	end
