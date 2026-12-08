@@ -385,6 +385,7 @@ v0.9.4.3
 * nfqws2: clear lua state and lua instance cutoff table if both directions in lua cutoff
 * nfqws2: fix crash in instance_cutoff check if lua state was cleared in the middle of desync function list
 * zapret-antidpi: wssize_fixer
+* zapret-antidpi: wssize_fixer - keep state per function instance, report invalid cutoff pos once
 * builder_linux: parallel build of deps
 * builder_linux: DYNAMIC=1 - build with dynamic musl
 * builder_linux: LUAEXPORT=1 - export lua functions in DYNAMIC mode
