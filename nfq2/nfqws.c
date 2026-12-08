@@ -281,6 +281,47 @@ struct nfq_cb_data
 	int sock;
 };
 
+// interface names are stable while the ifindex is alive. resolving them per packet costs two
+// SIOCGIFNAME ioctls per packet, which is a large share of the per packet syscalls (measured:
+// recvfrom + sendmsg + stat + ioctl). entries are never expired: an ifindex is reused for another
+// interface only after the index counter wraps.
+// ponytail: linear scan over a tiny cache. upgrade to a hash if a box ever has >16 interfaces
+#define IFNAME_CACHE_MAX 16
+static struct { int ifindex; char name[IFNAMSIZ]; } ifname_cache[IFNAME_CACHE_MAX];
+static unsigned int ifname_cache_next;
+// fills name and returns true on success. name is left empty if there is no interface for ifindex
+static bool ifname_by_index(int sock, int ifindex, char *name, size_t namesize)
+{
+	unsigned int i;
+	struct ifreq ifr;
+
+	*name = 0;
+	if (ifindex <= 0) return false;
+
+	for (i = 0 ; i < IFNAME_CACHE_MAX ; i++)
+	{
+		if (ifname_cache[i].ifindex == ifindex)
+		{
+			strncpy(name, ifname_cache[i].name, namesize - 1);
+			name[namesize - 1] = 0;
+			return true;
+		}
+	}
+	ifr.ifr_ifindex = ifindex;
+	if (ioctl(sock, SIOCGIFNAME, &ifr) < 0)
+	{
+		DLOG_PERROR("ioctl(SIOCGIFNAME)");
+		return false;
+	}
+	i = ifname_cache_next++ % IFNAME_CACHE_MAX;
+	ifname_cache[i].ifindex = ifindex;
+	strncpy(ifname_cache[i].name, ifr.ifr_name, IFNAMSIZ - 1);
+	ifname_cache[i].name[IFNAMSIZ - 1] = 0;
+	strncpy(name, ifr.ifr_name, namesize - 1);
+	name[namesize - 1] = 0;
+	return true;
+}
+
 // cookie must point to mod buffer with size RECONSTRUCT_MAX_SIZE
 static int nfq_cb(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg, struct nfq_data *nfa, void *cookie)
 {
@@ -291,7 +332,8 @@ static int nfq_cb(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg, struct nfq_da
 	size_t modlen;
 	struct nfq_cb_data *cbdata = (struct nfq_cb_data*)cookie;
 	uint32_t mark;
-	struct ifreq ifr_in, ifr_out;
+	char ifin[IFNAMSIZ], ifout[IFNAMSIZ];
+	int ifindex_in, ifindex_out;
 
 	if (!(ph = nfq_get_msg_packet_hdr(nfa))) return 0; // should not happen
 	id = ntohl(ph->packet_id);
@@ -299,21 +341,14 @@ static int nfq_cb(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg, struct nfq_da
 	mark = nfq_get_nfmark(nfa);
 	ilen = nfq_get_payload(nfa, &data);
 
-	// if_indextoname creates socket, calls ioctl, closes socket
-	// code below prevents socket() and close() syscalls on every packet
-	// this saves CPU 5-10 times
+	// if_indextoname creates socket, calls ioctl, closes socket.
+	// ifname_by_index() also removes the ioctl itself from most packets.
+	ifindex_out = nfq_get_outdev(nfa);
+	ifindex_in = nfq_get_indev(nfa);
+	ifname_by_index(cbdata->sock, ifindex_out, ifout, sizeof(ifout));
+	ifname_by_index(cbdata->sock, ifindex_in, ifin, sizeof(ifin));
 
-	*ifr_out.ifr_name = 0;
-	ifr_out.ifr_ifindex = nfq_get_outdev(nfa);
-	if (ifr_out.ifr_ifindex && ioctl(cbdata->sock, SIOCGIFNAME, &ifr_out)<0)
-		DLOG_PERROR("ioctl(SIOCGIFNAME)");
-
-	*ifr_in.ifr_name = 0;
-	ifr_in.ifr_ifindex = nfq_get_indev(nfa);
-	if (ifr_in.ifr_ifindex && ioctl(cbdata->sock, SIOCGIFNAME, &ifr_in)<0)
-		DLOG_PERROR("ioctl(SIOCGIFNAME)");
-
-	DLOG("\npacket: id=%d len=%d mark=%08X ifin=%s(%u) ifout=%s(%u)\n", id, ilen, mark, ifr_in.ifr_name, ifr_in.ifr_ifindex, ifr_out.ifr_name, ifr_out.ifr_ifindex);
+	DLOG("\npacket: id=%d len=%d mark=%08X ifin=%s(%u) ifout=%s(%u)\n", id, ilen, mark, ifin, ifindex_in, ifout, ifindex_out);
 
 	if (ilen >= 0)
 	{
@@ -323,7 +358,7 @@ static int nfq_cb(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg, struct nfq_da
 		// to support increased sizes use separate mod buffer
 		// this is not a problem because only LUA code can trigger VERDICT_MODIFY (and postnat workaround too, once a connection if first packet is dropped)
 		// in case of VERIDCT_MODIFY packet is always reconstructed from dissect, so no difference where to save the data => no performance loss
-		uint8_t verdict = processPacketData(&mark, ifr_in.ifr_name, ifr_out.ifr_name, data, len, cbdata->mod, &modlen);
+		uint8_t verdict = processPacketData(&mark, ifin, ifout, data, len, cbdata->mod, &modlen);
 		switch (verdict & VERDICT_MASK)
 		{
 		case VERDICT_MODIFY:
