@@ -383,6 +383,7 @@ v0.9.4.3
 * nfqws2: --interpreter mode
 * nfqws2, zapret-lib: support -# prefix
 * nfqws2: clear lua state and lua instance cutoff table if both directions in lua cutoff
+* nfqws2: fix crash in instance_cutoff check if lua state was cleared in the middle of desync function list
 * zapret-antidpi: wssize_fixer
 * builder_linux: parallel build of deps
 * builder_linux: DYNAMIC=1 - build with dynamic musl

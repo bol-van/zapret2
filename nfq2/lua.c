@@ -921,7 +921,7 @@ static int luacall_instance_cutoff(lua_State *L)
 		}
 		else
 			bIn = bOut = true;
-		if (ctx->ctrack)
+		if (ctx->ctrack && ctx->ctrack->lua_instance_cutoff != LUA_NOREF)
 		{
 			DLOG("instance cutoff for '%s' in=%u out=%u\n",ctx->instance,bIn,bOut);
 			lua_rawgeti(L,LUA_REGISTRYINDEX,ctx->ctrack->lua_instance_cutoff);
@@ -944,7 +944,7 @@ static int luacall_instance_cutoff(lua_State *L)
 			lua_pop(L,3);
 		}
 		else
-			DLOG("instance cutoff requested for '%s' in=%u out=%u but not possible without conntrack\n",ctx->instance,bIn,bOut);
+			DLOG("instance cutoff requested for '%s' in=%u out=%u but not possible without conntrack or after lua state is cleared\n",ctx->instance,bIn,bOut);
 	}
 
 	LUA_STACK_GUARD_RETURN(L,0)
@@ -957,9 +957,15 @@ bool lua_instance_cutoff_check(lua_State *L, const t_lua_desync_context *ctx, bo
 	// out : func_name.profile_number[0]
 	// in  : func_name.profile_number[1]
 
-	if (ctx->ctrack)
+	if (ctx->ctrack && ctx->ctrack->lua_instance_cutoff != LUA_NOREF)
 	{
 		lua_rawgeti(L,LUA_REGISTRYINDEX,ctx->ctrack->lua_instance_cutoff);
+		// can be invalid if lua_cutoff() cleared the lua state in the middle of the desync function loop
+		if (!lua_istable(L,-1))
+		{
+			lua_pop(L,1);
+			return false;
+		}
 		lua_getfield(L,-1,ctx->instance);
 		if (!lua_istable(L,-1))
 		{
