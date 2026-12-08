@@ -131,7 +131,9 @@ nfset_get_script_multi()
 	[ -n "$nonempty" ] && {
 		echo "add element inet $ZAPRET_NFT_TABLE $set {"
 		while [ -n "$1" ]; do
-			zzexist "$1" && zzcat "$1" | sed -nEe "s/^.+$/&,/p"
+			# keep only address shaped lines. list content comes from the network and the output
+			# is fed to "nft -f -" , so a line containing } would escape the element block and run as a command
+			zzexist "$1" && zzcat "$1" | sed -nEe "/^[0-9A-Fa-f:.]+(\/[0-9]+)?$/s/^.+$/&,/p"
 			shift
 		done
 		echo "}"
