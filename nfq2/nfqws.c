@@ -1031,13 +1031,7 @@ static int win_main(void)
 				{
 					mark = 0;
 					modlen = RECONSTRUCT_MAX_SIZE;
-					#ifdef __CYGWIN__
-					dpi_desync_set_process_name(winapp_process_for_packet(packet, packet_len, wa[n].Outbound));
-					#endif
 					verdict = processPacketData(&mark, wa[n].Outbound ? "" : ifname, wa[n].Outbound ? ifname : "", packet, packet_len, mod, &modlen);
-					#ifdef __CYGWIN__
-					dpi_desync_set_process_name(NULL);
-					#endif
 				}
 				switch (verdict & VERDICT_MASK)
 				{

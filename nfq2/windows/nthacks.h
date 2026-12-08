@@ -19,6 +19,54 @@ typedef struct _SYSTEM_PROCESS_ID_INFORMATION {
 	UNICODE_STRING ImageName;
 } SYSTEM_PROCESS_ID_INFORMATION, *PSYSTEM_PROCESS_ID_INFORMATION;
 
+typedef enum _NPI_MODULEID_TYPE {
+	MIT_GUID = 1,
+	MIT_IF_LUID
+} NPI_MODULEID_TYPE;
+
+typedef struct _NPI_MODULEID {
+	USHORT Length;
+	NPI_MODULEID_TYPE Type;
+	union {
+		GUID Guid;
+		LUID IfLuid;
+	};
+} NPI_MODULEID, *PNPI_MODULEID;
+
+#define NSI_STORE_ACTIVE        1
+#define NSI_TCP_ALL_TABLE       3
+#define NSI_UDP_ENDPOINT_TABLE  1
+
+struct nsi_tcp_conn_static {
+	UINT unk[3];
+	UINT pid;
+	ULONGLONG create_time;
+	ULONGLONG mod_info;
+};
+
+struct nsi_udp_endpoint_static {
+	UINT pid;
+	UINT unk;
+	ULONGLONG create_time;
+	UINT flags;
+	UINT unk2;
+	ULONGLONG mod_info;
+};
+
+typedef DWORD (WINAPI *PFN_NsiGetAllParameters)(
+	DWORD unk,
+	const NPI_MODULEID *module,
+	DWORD table,
+	const void *key,
+	DWORD key_size,
+	void *rw_data,
+	DWORD rw_size,
+	void *dynamic_data,
+	DWORD dynamic_size,
+	void *static_data,
+	DWORD static_size
+);
+
 typedef struct _PROCESS_SESSION_INFORMATION {
     ULONG SessionId;
 } PROCESS_SESSION_INFORMATION, *PPROCESS_SESSION_INFORMATION;

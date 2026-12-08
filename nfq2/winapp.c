@@ -2,6 +2,8 @@
 
 #if defined(__CYGWIN__) || defined(_WIN32)
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include "nthacks.h"
 #include "windivert/windivert.h"
@@ -64,6 +66,26 @@ static HANDLE flow_stop_event;
 static OVERLAPPED flow_ovl;
 static bool flow_table_full_logged;
 static bool hash_oom;
+static PFN_NsiGetAllParameters pNsiGetAllParameters;
+static HMODULE nsi_module;
+
+static const NPI_MODULEID NPI_MS_TCP_MODULEID = {
+	sizeof(NPI_MODULEID), MIT_GUID,
+	{ {0xEB004A03, 0x9B1A, 0x11D4, {0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC}} }
+};
+static const NPI_MODULEID NPI_MS_UDP_MODULEID = {
+	sizeof(NPI_MODULEID), MIT_GUID,
+	{ {0xEB004A02, 0x9B1A, 0x11D4, {0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC}} }
+};
+
+struct nsi_tcp_conn_key {
+	SOCKADDR_INET local;
+	SOCKADDR_INET remote;
+};
+
+struct nsi_udp_endpoint_key {
+	SOCKADDR_INET local;
+};
 
 static void winapp_hash_oom(void *item)
 {
@@ -453,9 +475,12 @@ static DWORD WINAPI flow_worker(LPVOID ignored)
 	return 0;
 }
 
+static void nsi_init(void);
+
 bool winapp_flow_start(void)
 {
 	if (!applists) return true;
+	nsi_init();
 	if (!flow_lock_ready)
 	{
 		InitializeCriticalSection(&flow_lock);
@@ -532,73 +557,131 @@ void winapp_flow_stop(void)
 	}
 }
 
-static bool packet_flow_key(struct winapp_flow_key *key, const uint8_t *packet, size_t len, bool outbound)
+static void nsi_init(void)
 {
-	PWINDIVERT_IPHDR ip = NULL;
-	PWINDIVERT_IPV6HDR ip6 = NULL;
-	PWINDIVERT_TCPHDR tcp = NULL;
-	PWINDIVERT_UDPHDR udp = NULL;
-	UINT8 protocol = 0;
-	UINT32 src_addr[4], dst_addr[4];
-	UINT16 sport, dport;
-	bool ipv6;
-	if (!packet || len > UINT_MAX || !WinDivertHelperParsePacket(packet, (UINT)len,
-		&ip, &ip6, &protocol, NULL, NULL, &tcp, &udp, NULL, NULL, NULL, NULL)) return false;
-	if (tcp)
+	if (pNsiGetAllParameters) return;
+	nsi_module = GetModuleHandleW(L"nsi.dll");
+	if (!nsi_module) nsi_module = LoadLibraryW(L"nsi.dll");
+	if (nsi_module)
 	{
-		sport = WinDivertHelperNtohs(tcp->SrcPort); dport = WinDivertHelperNtohs(tcp->DstPort);
+		FARPROC fn = GetProcAddress(nsi_module, "NsiGetAllParameters");
+		if (sizeof(pNsiGetAllParameters) == sizeof(fn))
+			memcpy(&pNsiGetAllParameters, &fn, sizeof(pNsiGetAllParameters));
 	}
-	else if (udp)
-	{
-		sport = WinDivertHelperNtohs(udp->SrcPort); dport = WinDivertHelperNtohs(udp->DstPort);
-	}
-	else return false;
-	if (ip)
-	{
-		ipv6 = false;
-		// WinDivert's host-order IPv6 word array stores the least-significant
-		// word first, including the IPv4-mapped address used by FLOW events.
-		src_addr[0] = WinDivertHelperNtohl(ip->SrcAddr);
-		dst_addr[0] = WinDivertHelperNtohl(ip->DstAddr);
-		src_addr[1] = dst_addr[1] = 0x0000ffff;
-		src_addr[2] = src_addr[3] = dst_addr[2] = dst_addr[3] = 0;
-	}
-	else if (ip6)
-	{
-		ipv6 = true;
-		WinDivertHelperNtohIPv6Address(ip6->SrcAddr, src_addr);
-		WinDivertHelperNtohIPv6Address(ip6->DstAddr, dst_addr);
-	}
-	else return false;
+}
 
-	memset(key, 0, sizeof(*key));
-	key->ipv6 = ipv6;
-	key->protocol = protocol;
-	if (outbound)
+static void fill_sockaddr_inet(SOCKADDR_INET *sa, uint8_t l3proto, const void *addr, uint16_t port)
+{
+	memset(sa, 0, sizeof(*sa));
+	if (l3proto == IPPROTO_IPV6)
 	{
-		memcpy(key->local_addr, src_addr, sizeof(key->local_addr));
-		memcpy(key->remote_addr, dst_addr, sizeof(key->remote_addr));
-		key->local_port = sport; key->remote_port = dport;
+		sa->Ipv6.sin6_family = AF_INET6;
+		sa->Ipv6.sin6_port = WinDivertHelperHtons(port);
+		if (addr) memcpy(&sa->Ipv6.sin6_addr, addr, 16);
 	}
 	else
 	{
-		memcpy(key->local_addr, dst_addr, sizeof(key->local_addr));
-		memcpy(key->remote_addr, src_addr, sizeof(key->remote_addr));
-		key->local_port = dport; key->remote_port = sport;
+		sa->Ipv4.sin_family = AF_INET;
+		sa->Ipv4.sin_port = WinDivertHelperHtons(port);
+		if (addr) memcpy(&sa->Ipv4.sin_addr, addr, 4);
 	}
+}
+
+static UINT32 nsi_pid_for_conn(uint8_t l3proto, uint8_t l4proto,
+	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
+{
+	if (!pNsiGetAllParameters) nsi_init();
+	if (!pNsiGetAllParameters) return 0;
+
+	if (l4proto == IPPROTO_TCP)
+	{
+		struct nsi_tcp_conn_key key;
+		struct nsi_tcp_conn_static st;
+		fill_sockaddr_inet(&key.local, l3proto, local_addr, local_port);
+		fill_sockaddr_inet(&key.remote, l3proto, remote_addr, remote_port);
+		memset(&st, 0, sizeof(st));
+		if (pNsiGetAllParameters(NSI_STORE_ACTIVE, &NPI_MS_TCP_MODULEID, NSI_TCP_ALL_TABLE,
+			&key, sizeof(key), NULL, 0, NULL, 0, &st, sizeof(st)) == 0)
+			return st.pid;
+	}
+	else if (l4proto == IPPROTO_UDP)
+	{
+		struct nsi_udp_endpoint_key key;
+		struct nsi_udp_endpoint_static st;
+		fill_sockaddr_inet(&key.local, l3proto, local_addr, local_port);
+		memset(&st, 0, sizeof(st));
+		if (pNsiGetAllParameters(NSI_STORE_ACTIVE, &NPI_MS_UDP_MODULEID, NSI_UDP_ENDPOINT_TABLE,
+			&key, sizeof(key), NULL, 0, NULL, 0, &st, sizeof(st)) == 0)
+			return st.pid;
+		// Wildcard-bound UDP sockets are keyed by zero address + local port.
+		fill_sockaddr_inet(&key.local, l3proto, NULL, local_port);
+		memset(&st, 0, sizeof(st));
+		if (pNsiGetAllParameters(NSI_STORE_ACTIVE, &NPI_MS_UDP_MODULEID, NSI_UDP_ENDPOINT_TABLE,
+			&key, sizeof(key), NULL, 0, NULL, 0, &st, sizeof(st)) == 0)
+			return st.pid;
+	}
+	return 0;
+}
+
+static bool conn_flow_key(struct winapp_flow_key *key, uint8_t l3proto, uint8_t l4proto,
+	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
+{
+	if (!local_addr || !remote_addr) return false;
+	if (l4proto != IPPROTO_TCP && l4proto != IPPROTO_UDP) return false;
+	memset(key, 0, sizeof(*key));
+	key->protocol = l4proto;
+	key->local_port = local_port;
+	key->remote_port = remote_port;
+	if (l3proto == IPPROTO_IPV6)
+	{
+		key->ipv6 = 1;
+		WinDivertHelperNtohIPv6Address((const UINT32 *)local_addr, key->local_addr);
+		WinDivertHelperNtohIPv6Address((const UINT32 *)remote_addr, key->remote_addr);
+	}
+	else if (l3proto == IPPROTO_IP)
+	{
+		uint32_t l4, r4;
+		memcpy(&l4, local_addr, 4);
+		memcpy(&r4, remote_addr, 4);
+		key->ipv6 = 0;
+		// WinDivert's host-order IPv6 word array stores the least-significant
+		// word first, including the IPv4-mapped address used by FLOW events.
+		key->local_addr[0] = WinDivertHelperNtohl(l4);
+		key->remote_addr[0] = WinDivertHelperNtohl(r4);
+		key->local_addr[1] = key->remote_addr[1] = 0x0000ffff;
+	}
+	else
+		return false;
 	return true;
 }
 
-const char *winapp_process_for_packet(const uint8_t *packet, size_t len, bool outbound)
+const char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto,
+	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
 {
 	struct winapp_flow_key key;
 	struct winapp_flow *flow;
 	const char *process_name = NULL;
-	if (!flow_lock_ready || !packet_flow_key(&key, packet, len, outbound)) return NULL;
+	if (!applists || !flow_lock_ready || !conn_flow_key(&key, l3proto, l4proto, local_addr, remote_addr, local_port, remote_port))
+		return NULL;
 	EnterCriticalSection(&flow_lock);
 	HASH_FIND(hh, flows, &key, sizeof(key), flow);
 	if (flow) process_name = flow->process_name;
 	LeaveCriticalSection(&flow_lock);
+	if (process_name) return process_name;
+
+	// If the packet arrived before the WinDivert FLOW event, query nsi.dll by tuple.
+	UINT32 pid = nsi_pid_for_conn(l3proto, l4proto, local_addr, remote_addr, local_port, remote_port);
+	if (pid)
+	{
+		char *name = process_name_for_pid(pid);
+		if (name)
+		{
+			EnterCriticalSection(&flow_lock);
+			process_name = intern_process_name(name);
+			LeaveCriticalSection(&flow_lock);
+			free(name);
+		}
+	}
 	return process_name;
 }
 
@@ -647,9 +730,11 @@ bool winapp_process_in_list(const char *list_name, const char *process_name)
 bool winapp_flow_start(void) { return true; }
 void winapp_flow_stop(void) {}
 void winapp_cleanup(void) {}
-const char *winapp_process_for_packet(const uint8_t *packet, size_t len, bool outbound)
+const char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto,
+	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
 {
-	(void)packet; (void)len; (void)outbound;
+	(void)l3proto; (void)l4proto; (void)local_addr; (void)remote_addr;
+	(void)local_port; (void)remote_port;
 	return NULL;
 }
 

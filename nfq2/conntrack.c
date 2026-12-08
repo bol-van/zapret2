@@ -6,6 +6,7 @@
 
 #include "params.h"
 #include "lua.h"
+#include "winapp.h"
 
 #undef uthash_nonfatal_oom
 #define uthash_nonfatal_oom(elt) ut_oom_recover(elt)
@@ -115,7 +116,7 @@ static t_conntrack_pool *ConntrackPoolSearch(t_conntrack_pool *p, const t_conn *
 	return t;
 }
 
-static void ConntrackInitTrack(t_ctrack *t)
+static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
 {
 	memset(t, 0, sizeof(*t));
 	t->l7proto = L7_UNKNOWN;
@@ -126,11 +127,25 @@ static void ConntrackInitTrack(t_ctrack *t)
 	t->lua_state = luaL_ref(params.L, LUA_REGISTRYINDEX);
 	lua_newtable(params.L);
 	t->lua_instance_cutoff = luaL_ref(params.L, LUA_REGISTRYINDEX);
+#ifdef __CYGWIN__
+	if (conn)
+	{
+		const void *local = params.server ? (const void *)&conn->dst : (const void *)&conn->src;
+		const void *remote = params.server ? (const void *)&conn->src : (const void *)&conn->dst;
+		uint16_t local_port = params.server ? conn->dport : conn->sport;
+		uint16_t remote_port = params.server ? conn->sport : conn->dport;
+		const char *pname = winapp_process_for_conn(conn->l3proto, conn->l4proto, local, remote, local_port, remote_port);
+		if (pname && !(t->process_name = strdup(pname)))
+			DLOG_ERR("strdup(process_name): out of memory\n");
+	}
+#else
+	(void)conn;
+#endif
 }
-static void ConntrackReInitTrack(t_ctrack *t)
+static void ConntrackReInitTrack(t_ctrack *t, const t_conn *conn)
 {
 	ConntrackClearTrack(t);
-	ConntrackInitTrack(t);
+	ConntrackInitTrack(t, conn);
 }
 
 static t_conntrack_pool *ConntrackNew(t_conntrack_pool **pp, const t_conn *c)
@@ -141,7 +156,7 @@ static t_conntrack_pool *ConntrackNew(t_conntrack_pool **pp, const t_conn *c)
 	oom = false;
 	HASH_ADD(hh, *pp, conn, sizeof(*c), ctnew);
 	if (oom) { free(ctnew); return NULL; }
-	ConntrackInitTrack(&ctnew->track);
+	ConntrackInitTrack(&ctnew->track, &ctnew->conn);
 	return ctnew;
 }
 
@@ -186,13 +201,13 @@ static void ConntrackApplyPos(t_ctrack *t, bool bReverse, const struct dissect *
 		reverse->rseq_over_2G = true;
 }
 
-static void ConntrackFeedPacket(t_ctrack *t, bool bReverse, const struct dissect *dis)
+static void ConntrackFeedPacket(t_ctrack *t, const t_conn *conn, bool bReverse, const struct dissect *dis)
 {
 	if (dis->tcp)
 	{
 		if (tcp_syn_segment(dis->tcp))
 		{
-			if (t->pos.state != SYN) ConntrackReInitTrack(t); // erase current entry
+			if (t->pos.state != SYN) ConntrackReInitTrack(t, conn); // erase current entry
 			t->pos.client.seq0 = ntohl(dis->tcp->th_seq);
 		}
 		else if (tcp_synack_segment(dis->tcp))
@@ -200,7 +215,7 @@ static void ConntrackFeedPacket(t_ctrack *t, bool bReverse, const struct dissect
 			// ignore SA dups
 			uint32_t seq0 = ntohl(dis->tcp->th_ack) - 1;
 			if (t->pos.state != SYN && t->pos.client.seq0 != seq0)
-				ConntrackReInitTrack(t); // erase current entry
+				ConntrackReInitTrack(t, conn); // erase current entry
 			if (!t->pos.client.seq0) t->pos.client.seq0 = seq0;
 			t->pos.server.seq0 = ntohl(dis->tcp->th_seq);
 		}
@@ -277,7 +292,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 	if (!ConntrackExtractConn(&conn, false, dis)) return false;
 	if ((ctr = ConntrackPoolSearch(*pp, &conn)))
 	{
-		ConntrackFeedPacket(&ctr->track, (b_rev = false), dis);
+		ConntrackFeedPacket(&ctr->track, &ctr->conn, (b_rev = false), dis);
 		goto ok;
 	}
 	else
@@ -285,7 +300,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 		connswap(&conn, &connswp);
 		if ((ctr = ConntrackPoolSearch(*pp, &connswp)))
 		{
-			ConntrackFeedPacket(&ctr->track, (b_rev = true), dis);
+			ConntrackFeedPacket(&ctr->track, &ctr->conn, (b_rev = true), dis);
 			goto ok;
 		}
 	}
@@ -294,7 +309,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 	{
 		if ((ctr = ConntrackNew(pp, b_rev ? &connswp : &conn)))
 		{
-			ConntrackFeedPacket(&ctr->track, b_rev, dis);
+			ConntrackFeedPacket(&ctr->track, &ctr->conn, b_rev, dis);
 			goto ok;
 		}
 	}

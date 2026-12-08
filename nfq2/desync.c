@@ -221,13 +221,6 @@ struct dp_match_data
 	uint8_t l3proto;
 };
 
-static const char *current_process_name;
-
-void dpi_desync_set_process_name(const char *name)
-{
-	current_process_name = name;
-}
-
 static bool dp_match(
 	struct desync_profile *dp,
 	const struct dp_match_data *match)
@@ -1256,7 +1249,6 @@ static bool play_prolog(
 	const char *ifin, const char *ifout,
 	uint32_t fwmark)
 {
-	const char *process_name = current_process_name;
 	ps->verdict = VERDICT_PASS;
 
 	// additional safety check
@@ -1290,13 +1282,12 @@ static bool play_prolog(
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
 		ps->l7proto = ps->ctrack_replay->l7proto;
-		process_name = ps->ctrack_replay->process_name;
 		ps->dp = ps->ctrack_replay->dp;
 		if (ps->dp)
 			DLOG("using cached desync profile %u (%s)\n", ps->dp->n, PROFILE_NAME(ps->dp));
 		else
 		{
-			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, process_name);
+			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, ps->ctrack_replay->process_name);
 			if (!ps->dp) return false; // should never happen
 		}
 	}
@@ -1311,25 +1302,6 @@ static bool play_prolog(
 				ps->dp = ps->ctrack->dp;
 				ps->ctrack_replay = ps->ctrack;
 			}
-		}
-		// A flow event may arrive after the first packet. Re-select once when
-		// app ownership becomes known, then keep the chosen profile cached for
-		// the rest of the connection.
-		if (ps->ctrack)
-		{
-			if (process_name && (!ps->ctrack->process_name || strcmp(ps->ctrack->process_name, process_name)))
-			{
-				char *copy = strdup(process_name);
-				if (copy)
-				{
-					free(ps->ctrack->process_name);
-					ps->ctrack->process_name = copy;
-					ps->dp = NULL;
-				}
-				else
-					DLOG_ERR("strdup(process_name): out of memory\n");
-			}
-			if (!process_name) process_name = ps->ctrack->process_name;
 		}
 		// in absence of conntrack guess direction by presence of interface names. won't work on BSD
 		ps->bReverseFixed = ps->ctrack ? (ps->bReverse ^ params.server) : (ps->bReverse = ifin && *ifin && (!ifout || !*ifout));
@@ -1361,7 +1333,7 @@ static bool play_prolog(
 					}
 				}
 			}
-			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, process_name);
+			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, ps->ctrack ? ps->ctrack->process_name : NULL);
 			if (ps->ctrack)
 				ps->ctrack->dp = ps->dp;
 		}
