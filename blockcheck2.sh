@@ -304,7 +304,9 @@ mdig_vars()
 	# $1 - ip version 4/6
 	# $2 - hostname
 
-	hostvar=$(echo $2 | sed -e 's/[\./?&#@%*$^:~=!()+-]/_/g' | tr 'A-Z' 'a-z')
+	# hostvar becomes part of a variable name that is expanded by eval below.
+	# the old blacklist let backtick, ;, {, } and quotes through, keep only characters valid in a name
+	hostvar=$(echo "$2" | sed -e 's/[^A-Za-z0-9_]/_/g' | tr 'A-Z' 'a-z')
 	cachevar=DNSCACHE_${hostvar}_$1
 	countvar=${cachevar}_COUNT
 	eval count=\$${countvar}
@@ -1251,7 +1253,13 @@ report_append()
 	}
 
 	NREPORT=${NREPORT:-0}
-	eval REPORT_${NREPORT}=\"$2 $1 : $3\"
+	# the args end up inside a double quoted eval string, so $() and backticks in them execute.
+	# strategy text comes from blockcheck2.d/*/list_*.txt and domains from user input
+	local esc1 esc2 esc3
+	esc1=$(printf '%s' "$1" | sed -e 's/[\\`$"]/\\&/g')
+	esc2=$(printf '%s' "$2" | sed -e 's/[\\`$"]/\\&/g')
+	esc3=$(printf '%s' "$3" | sed -e 's/[\\`$"]/\\&/g')
+	eval REPORT_${NREPORT}=\"$esc2 $esc1 : $esc3\"
 	NREPORT=$(($NREPORT+1))
 }
 report_print()
