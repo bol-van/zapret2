@@ -23,6 +23,11 @@ function standard_hostkey(desync)
 	return hostkey
 end
 
+-- storage key for one orchestrator instance. the key= arg overrides the function instance name
+function automate_state_key(desync)
+	return (desync.arg.key and #desync.arg.key>0) and desync.arg.key or desync.func_instance
+end
+
 -- per-host storage
 -- arg: key - a string - table name inside autostate table. to allow multiple orchestrator instances to use single host storage
 -- arg: hostkey - hostkey generator function name
@@ -43,7 +48,7 @@ function automate_host_record(desync)
 		return nil
 	end
 
-	askey = (desync.arg.key and #desync.arg.key>0) and desync.arg.key or desync.func_instance
+	askey = automate_state_key(desync)
 	DLOG("automate: host record key 'autostate."..askey.."."..hostkey.."'")
 	if not autostate then
 		autostate = {}
@@ -59,10 +64,16 @@ end
 -- per-connection storage
 function automate_conn_record(desync)
 	if not desync.track then return nil end
+	local askey = automate_state_key(desync)
 	if not desync.track.lua_state.automate then
 		desync.track.lua_state.automate = {}
 	end
-	return desync.track.lua_state.automate
+	-- same keying as automate_host_record. a flat per connection record is shared by all
+	-- orchestrator instances, so the second one never gets its failures counted
+	if not desync.track.lua_state.automate[askey] then
+		desync.track.lua_state.automate[askey] = {}
+	end
+	return desync.track.lua_state.automate[askey]
 end
 
 -- counts failure, optionally (if crec is given) prevents dup failure counts in a single connection

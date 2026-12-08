@@ -388,3 +388,4 @@ v0.9.4.3
 * builder_linux: DYNAMIC=1 - build with dynamic musl
 * builder_linux: LUAEXPORT=1 - export lua functions in DYNAMIC mode
 * builder_linux: org.conman.dns lua module build example
+* zapret-auto: key the per connection automate record by the same key as the per host record. all orchestrator instances shared one connection record, so only the first one had its failures counted
