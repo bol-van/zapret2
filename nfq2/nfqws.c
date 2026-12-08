@@ -3346,6 +3346,13 @@ fmark_err:
 				exit_clean(1);
 			}
 		}
+#ifdef __CYGWIN__
+		if (dp->b_filter_applist && params.ctrack_disable)
+		{
+			DLOG_ERR("applist filters not supported without conntrack\n");
+			exit_clean(1);
+		}
+#endif
 
 #ifndef __CYGWIN__
 		if (params.droproot)

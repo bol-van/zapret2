@@ -1,6 +1,6 @@
 # Process lists in Windows profiles
 
-`winws2` can match a profile against the executable name reported by a WinDivert Flow event. Names are matched case-insensitively by basename, so `C:\Apps\Browser\browser.exe` is listed as `browser.exe`. If the process cannot be identified, profiles with `--filter-applist` do not match and ordinary profiles remain available as fallback.
+`winws2` can match a profile against the executable name of a connection's owning process (resolved from WinDivert Flow events or `nsi.dll` via `NtQuerySystemInformation`). Names are matched case-insensitively by basename, so `C:\Apps\Browser\browser.exe` is listed as `browser.exe`. If the process cannot be identified, profiles with `--filter-applist` do not match and ordinary profiles remain available as fallback.
 
 ## Define process lists
 
@@ -42,8 +42,9 @@ Add ordinary profiles after the process-specific profiles for global fallback. F
 
 ## Limits
 
-- Run `winws2` elevated so it can install/use the WinDivert driver. Process ownership is resolved once when a conntrack entry is initialized: first from the `WINDIVERT_LAYER_FLOW` table, and if the Flow event has not arrived yet, via `nsi.dll` (`NsiGetAllParameters`). PID-to-name lookup uses `NtQuerySystemInformation(SystemProcessIdInformation)`. If lookup fails or conntrack is disabled, profiles with `--filter-applist` do not match and ordinary profiles remain available.
+- Run `winws2` elevated so it can install/use the WinDivert driver. Process ownership is resolved when a conntrack entry is initialized: first from the `WINDIVERT_LAYER_FLOW` table, and if the Flow event has not arrived yet, via `nsi.dll` (`NsiGetAllParameters`). PID-to-name lookup uses `NtQuerySystemInformation(SystemProcessIdInformation)`. If lookup fails, profiles with `--filter-applist` do not match and ordinary profiles remain available.
+- `--filter-applist` requires `conntrack` to be enabled (`--ctrack-disable` is rejected when an applist filter is configured).
 - Matching uses the executable basename, not a PID or full path. Two applications with the same exe filename cannot be distinguished.
-- Existing connections opened before `winws2` started may still be resolved via `nsi.dll` when a new conntrack entry is created; if not found, they use fallback profiles.
-- The Flow table contains only active flows belonging to a configured applist. Entries are removed on their matching Flow delete event.
+- Existing TCP connections opened before `winws2` started do not create a new conntrack entry without a new SYN, so they use fallback profiles. New connections and UDP sessions can be resolved via `nsi.dll` when their conntrack entry is created.
+- The Flow table tracks active TCP/UDP flows when `--applist` is configured; entries are removed on their matching Flow delete event. Negated filters (`~`) match any identified process absent from the specified applists.
 - Only TCP and UDP packet flows are matched to process names. This is Windows-only; Linux/BSD profile selection is unchanged.

@@ -68,6 +68,7 @@ static bool flow_table_full_logged;
 static bool hash_oom;
 static PFN_NsiGetAllParameters pNsiGetAllParameters;
 static HMODULE nsi_module;
+static bool nsi_module_owned;
 
 static const NPI_MODULEID NPI_MS_TCP_MODULEID = {
 	sizeof(NPI_MODULEID), MIT_GUID,
@@ -308,18 +309,6 @@ bool winapp_process_in_list(const char *list_name, const char *process_name)
 	return item != NULL;
 }
 
-static bool process_in_any_applist(const char *process_name)
-{
-	struct winapp_applist *list, *list_tmp;
-	struct winapp_string *item;
-	HASH_ITER(hh, applists, list, list_tmp)
-	{
-		HASH_FIND_STR(list->items, process_name, item);
-		if (item) return true;
-	}
-	return false;
-}
-
 static char *process_name_for_pid(UINT32 pid)
 {
 	SYSTEM_PROCESS_ID_INFORMATION info;
@@ -419,11 +408,6 @@ static DWORD WINAPI flow_worker(LPVOID ignored)
 		flow_key_from_event(&key, &addr);
 		if (addr.Event == WINDIVERT_EVENT_FLOW_ESTABLISHED && addr.Flow.ProcessId)
 			process_name = process_name_for_pid(addr.Flow.ProcessId);
-		if (process_name && !process_in_any_applist(process_name))
-		{
-			free(process_name);
-			continue;
-		}
 
 		EnterCriticalSection(&flow_lock);
 		HASH_FIND(hh, flows, &key, sizeof(key), flow);
@@ -561,11 +545,15 @@ static void nsi_init(void)
 {
 	if (pNsiGetAllParameters) return;
 	nsi_module = GetModuleHandleW(L"nsi.dll");
-	if (!nsi_module) nsi_module = LoadLibraryW(L"nsi.dll");
+	if (!nsi_module)
+	{
+		nsi_module = LoadLibraryW(L"nsi.dll");
+		nsi_module_owned = nsi_module != NULL;
+	}
 	if (nsi_module)
 	{
 		FARPROC fn = GetProcAddress(nsi_module, "NsiGetAllParameters");
-		if (sizeof(pNsiGetAllParameters) == sizeof(fn))
+		if (fn)
 			memcpy(&pNsiGetAllParameters, &fn, sizeof(pNsiGetAllParameters));
 	}
 }
@@ -590,7 +578,6 @@ static void fill_sockaddr_inet(SOCKADDR_INET *sa, uint8_t l3proto, const void *a
 static UINT32 nsi_pid_for_conn(uint8_t l3proto, uint8_t l4proto,
 	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
 {
-	if (!pNsiGetAllParameters) nsi_init();
 	if (!pNsiGetAllParameters) return 0;
 
 	if (l4proto == IPPROTO_TCP)
@@ -658,19 +645,26 @@ static bool conn_flow_key(struct winapp_flow_key *key, uint8_t l3proto, uint8_t 
 const char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto,
 	const void *local_addr, const void *remote_addr, uint16_t local_port, uint16_t remote_port)
 {
-	struct winapp_flow_key key;
+	struct winapp_flow_key key, rev_key;
 	struct winapp_flow *flow;
 	const char *process_name = NULL;
+	bool has_rev;
 	if (!applists || !flow_lock_ready || !conn_flow_key(&key, l3proto, l4proto, local_addr, remote_addr, local_port, remote_port))
 		return NULL;
+	has_rev = conn_flow_key(&rev_key, l3proto, l4proto, remote_addr, local_addr, remote_port, local_port);
 	EnterCriticalSection(&flow_lock);
 	HASH_FIND(hh, flows, &key, sizeof(key), flow);
+	if (!flow && has_rev)
+		HASH_FIND(hh, flows, &rev_key, sizeof(rev_key), flow);
 	if (flow) process_name = flow->process_name;
 	LeaveCriticalSection(&flow_lock);
 	if (process_name) return process_name;
 
-	// If the packet arrived before the WinDivert FLOW event, query nsi.dll by tuple.
+	// If the packet arrived before the WinDivert FLOW event, query nsi.dll by tuple
+	// (trying both orientations in case the first packet came from the remote side).
 	UINT32 pid = nsi_pid_for_conn(l3proto, l4proto, local_addr, remote_addr, local_port, remote_port);
+	if (!pid)
+		pid = nsi_pid_for_conn(l3proto, l4proto, remote_addr, local_addr, remote_port, local_port);
 	if (pid)
 	{
 		char *name = process_name_for_pid(pid);
@@ -711,6 +705,13 @@ void winapp_cleanup(void)
 		HASH_DEL(process_names, item);
 		free(item->name); free(item);
 	}
+	if (nsi_module_owned && nsi_module)
+	{
+		FreeLibrary(nsi_module);
+		nsi_module_owned = false;
+	}
+	nsi_module = NULL;
+	pNsiGetAllParameters = NULL;
 	if (flow_lock_ready)
 	{
 		DeleteCriticalSection(&flow_lock);

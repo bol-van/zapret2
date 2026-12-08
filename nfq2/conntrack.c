@@ -128,16 +128,13 @@ static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
 	lua_newtable(params.L);
 	t->lua_instance_cutoff = luaL_ref(params.L, LUA_REGISTRYINDEX);
 #ifdef __CYGWIN__
-	if (conn)
-	{
-		const void *local = params.server ? (const void *)&conn->dst : (const void *)&conn->src;
-		const void *remote = params.server ? (const void *)&conn->src : (const void *)&conn->dst;
-		uint16_t local_port = params.server ? conn->dport : conn->sport;
-		uint16_t remote_port = params.server ? conn->sport : conn->dport;
-		const char *pname = winapp_process_for_conn(conn->l3proto, conn->l4proto, local, remote, local_port, remote_port);
-		if (pname && !(t->process_name = strdup(pname)))
-			DLOG_ERR("strdup(process_name): out of memory\n");
-	}
+	const void *local = params.server ? (const void *)&conn->dst : (const void *)&conn->src;
+	const void *remote = params.server ? (const void *)&conn->src : (const void *)&conn->dst;
+	uint16_t local_port = params.server ? conn->dport : conn->sport;
+	uint16_t remote_port = params.server ? conn->sport : conn->dport;
+	const char *pname = winapp_process_for_conn(conn->l3proto, conn->l4proto, local, remote, local_port, remote_port);
+	if (pname && !(t->process_name = strdup(pname)))
+		DLOG_ERR("strdup(process_name): out of memory\n");
 #else
 	(void)conn;
 #endif
