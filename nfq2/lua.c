@@ -2044,7 +2044,10 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 			have_plen = true;
 			break;
 		default:
-			luaL_error(L,"reconstruct_ip6hdr: ip6_plen wrong type");
+			// do not use luaL_error() here. this runs after the desync function lua_pcall has
+			// returned, with no protected frame around it. an error here reaches the panic handler
+			DLOG_ERR("reconstruct_ip6hdr: ip6_plen wrong type\n");
+			goto err;
 	}
 	lua_pop(L, 1);
 
@@ -2464,13 +2467,17 @@ bool lua_reconstruct_dissect(lua_State *L, int idx, uint8_t *buf, size_t *len, b
 	idx = lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"frag_off");
-	if (lua_type(L,-1)!=LUA_TNIL)
+	if (lua_type(L,-1)==LUA_TNIL)
+		frag = false;
+	else if (lua_type(L,-1)!=LUA_TNUMBER)
 	{
-		luaL_checkinteger(L,-1); // verify type
-		frag = true;
+		// do not use luaL_checkinteger() here. it raises, and this runs after the desync function
+		// lua_pcall has returned, with no protected frame around it. an error here reaches the panic handler
+		DLOG_ERR("reconstruct_dissect: frag_off is not a number\n");
+		goto err;
 	}
 	else
-		frag = false;
+		frag = true;
 	lua_pop(L, 1);
 
 	if (!ip6_preserve_next)
