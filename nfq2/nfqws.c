@@ -3297,11 +3297,13 @@ fmark_err:
 
 		}
 		if (!filter_defaults(dp)) exit_clean(1);
+		desync_profile_instances_refresh(dp);
 		LuaDesyncDebug(dp,"profile");
 	}
 	LIST_FOREACH(dpl, &params.desync_templates, next)
 	{
 		dp = &dpl->dp;
+		desync_profile_instances_refresh(dp);
 		LuaDesyncDebug(dp,"template");
 	}
 

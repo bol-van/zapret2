@@ -49,6 +49,18 @@ typedef struct _SOCKET_ADDRESS {
 #include "crypto/aes-ctr.h"
 
 
+void desync_profile_instances_refresh(struct desync_profile *dp)
+{
+	struct func_list *func;
+	unsigned int n = 1;
+
+	LIST_FOREACH(func, &dp->lua_desync, next)
+	{
+		desync_instance(func->func, dp->n, n, func->instance, sizeof(func->instance));
+		n++;
+	}
+}
+
 void desync_instance(const char *func, unsigned int dp_n, unsigned int func_n, char *instance, size_t inst_size)
 {
 	snprintf(instance, inst_size, "%s_%u_%u", func, dp_n, func_n);
@@ -1023,7 +1035,8 @@ static int luacall_execution_plan(lua_State *L)
 	lua_newtable(L);
 
 	struct func_list *func;
-	char instance[256], plsl[2048];
+	const char *instance;
+	char plsl[2048];
 	struct packet_range *range;
 	unsigned int n=1;
 	t_l7payload pl;
@@ -1033,7 +1046,7 @@ static int luacall_execution_plan(lua_State *L)
 	{
 		if (n > ctx->func_n)
 		{
-			desync_instance(func->func, ctx->dp->n, n, instance, sizeof(instance));
+			instance = func->instance;
 			range = ctx->incoming ? &func->range_in : &func->range_out;
 
 			lua_pushinteger(L, n - ctx->func_n);

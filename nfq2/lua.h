@@ -41,6 +41,7 @@
 #define LUA_STACK_GUARD_UNWIND(L) lua_settop(L,_lsg);
 
 void desync_instance(const char *func, unsigned int dp_n, unsigned int func_n, char *instance, size_t inst_size);
+void desync_profile_instances_refresh(struct desync_profile *dp);
 
 bool lua_test_init_script_files(void);
 void lua_req_quit(void);

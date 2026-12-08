@@ -95,6 +95,10 @@ struct func_list {
 	uint64_t payload_type;
 	struct packet_range range_in, range_out;
 	struct str2_list_head args;
+	// "<func>_<profile n>_<function number>". Constant once arguments are parsed. It used to be
+	// snprintf()ed twice per function per packet, and it is the key of the per connection
+	// instance cutoff table. Filled by desync_profile_instances_refresh().
+	char instance[256];
 	LIST_ENTRY(func_list) next;
 };
 LIST_HEAD(func_list_head, func_list);

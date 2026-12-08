@@ -898,7 +898,7 @@ static uint8_t desync(
 	const char *sDirection = bIncoming ? "in" : "out";
 	struct packet_range *range;
 	size_t l;
-	char instance[256];
+	const char *instance; // points to func->instance. see desync_profile_instances_refresh()
 	const t_ctrack_position *pos, *rpos;
 
 	if (ctrack)
@@ -936,7 +936,7 @@ static uint8_t desync(
 		LIST_FOREACH(func, &dp->lua_desync, next)
 		{
 			ctx->func = func->func;
-			desync_instance(func->func, dp->n, ctx->func_n, instance, sizeof(instance));
+			instance = func->instance;
 			ctx->instance = instance;
 			range = bIncoming ? &func->range_in : &func->range_out;
 
@@ -1023,7 +1023,7 @@ static uint8_t desync(
 			LIST_FOREACH(func, &dp->lua_desync, next)
 			{
 				ctx->func = func->func;
-				desync_instance(func->func, dp->n, ctx->func_n, instance, sizeof(instance));
+				instance = func->instance;
 				ctx->instance = instance;
 
 				if (!lua_instance_cutoff_check(params.L, ctx, bIncoming))
