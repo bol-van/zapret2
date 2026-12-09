@@ -2,14 +2,10 @@
 
 #if defined(__CYGWIN__) || defined(_WIN32)
 
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "pools.h"
 #include <windows.h>
 #include "nthacks.h"
 #include "windivert/windivert.h"
-#define HASH_NONFATAL_OOM 1
-#define HASH_FUNCTION HASH_BER
-#include "uthash.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,13 +21,13 @@ extern bool is_identifier(const char *p);
 
 struct winapp_string
 {
-	char *name;
+	char *str;
 	UT_hash_handle hh;
 };
 
 struct winapp_applist
 {
-	char *name;
+	char *str;
 	struct winapp_string *items;
 	UT_hash_handle hh;
 };
@@ -65,7 +61,7 @@ static HANDLE flow_io_event;
 static HANDLE flow_stop_event;
 static OVERLAPPED flow_ovl;
 static bool flow_table_full_logged;
-static bool hash_oom;
+static bool oom;
 static PFN_NsiGetAllParameters pNsiGetAllParameters;
 static HMODULE nsi_module;
 static bool nsi_module_owned;
@@ -79,23 +75,14 @@ static const NPI_MODULEID NPI_MS_UDP_MODULEID = {
 	{ {0xEB004A02, 0x9B1A, 0x11D4, {0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xBC}} }
 };
 
-struct nsi_tcp_conn_key {
-	SOCKADDR_INET local;
-	SOCKADDR_INET remote;
-};
-
-struct nsi_udp_endpoint_key {
-	SOCKADDR_INET local;
-};
-
-static void winapp_hash_oom(void *item)
+static void ut_oom_recover(void *item)
 {
 	(void)item;
-	hash_oom = true;
+	oom = true;
 }
 
 #undef uthash_nonfatal_oom
-#define uthash_nonfatal_oom(item) winapp_hash_oom(item)
+#define uthash_nonfatal_oom(item) ut_oom_recover(item)
 
 static void trim(char *s)
 {
@@ -150,71 +137,39 @@ static struct winapp_applist *applist_get_or_add(const char *name)
 	struct winapp_applist *list;
 	HASH_FIND_STR(applists, name, list);
 	if (list) return list;
-	if (!(list = calloc(1, sizeof(*list))) || !(list->name = strdup(name)))
-	{
-		free(list);
-		return NULL;
-	}
-	hash_oom = false;
-	HASH_ADD_STR(applists, name, list);
-	if (hash_oom)
-	{
-		free(list->name);
-		free(list);
-		return NULL;
-	}
-	return list;
+	ADD_STR_POOL(struct winapp_applist, &applists, name, strlen(name));
+	elem->items = NULL;
+	return elem;
+}
+
+static struct winapp_string *strpool_add(struct winapp_string **pool, const char *s)
+{
+	struct winapp_string *item;
+	HASH_FIND_STR(*pool, s, item);
+	if (item) return item;
+	ADD_STR_POOL(struct winapp_string, pool, s, strlen(s));
+	return elem;
+}
+
+static void strpool_destroy(struct winapp_string **pool)
+{
+	DESTROY_STR_POOL(struct winapp_string, pool)
 }
 
 static const char *intern_process_name(const char *name)
 {
-	struct winapp_string *item;
-	HASH_FIND_STR(process_names, name, item);
-	if (item) return item->name;
-	if (!(item = calloc(1, sizeof(*item))) || !(item->name = strdup(name)))
-	{
-		free(item);
-		return NULL;
-	}
-	hash_oom = false;
-	HASH_ADD_STR(process_names, name, item);
-	if (hash_oom)
-	{
-		free(item->name);
-		free(item);
-		return NULL;
-	}
-	return item->name;
+	struct winapp_string *item = strpool_add(&process_names, name);
+	return item ? item->str : NULL;
 }
 
 static bool applist_add_process(struct winapp_applist *list, const char *input)
 {
-	struct winapp_string *item = NULL;
 	char *normalized = normalize_process_name(input);
-	const char *interned;
+	bool ok;
 	if (!normalized) return false;
-	HASH_FIND_STR(list->items, normalized, item);
-	if (item)
-	{
-		free(normalized);
-		return true;
-	}
-	interned = intern_process_name(normalized);
+	ok = intern_process_name(normalized) && strpool_add(&list->items, normalized);
 	free(normalized);
-	if (!interned || !(item = calloc(1, sizeof(*item))) || !(item->name = strdup(interned)))
-	{
-		free(item);
-		return false;
-	}
-	hash_oom = false;
-	HASH_ADD_STR(list->items, name, item);
-	if (hash_oom)
-	{
-		free(item->name);
-		free(item);
-		return false;
-	}
-	return true;
+	return ok;
 }
 
 static bool applist_load_file(struct winapp_applist *list, const char *filename)
@@ -433,9 +388,9 @@ static DWORD WINAPI flow_worker(LPVOID ignored)
 					flow->key = key;
 					flow->endpoint_id = addr.Flow.EndpointId;
 					flow->process_name = interned;
-					hash_oom = false;
+					oom = false;
 					HASH_ADD(hh, flows, key, sizeof(flow->key), flow);
-					if (hash_oom)
+					if (oom)
 					{
 						DLOG_ERR("could not add process flow to hash table\n");
 						free(flow);
@@ -558,18 +513,18 @@ static void nsi_init(void)
 	}
 }
 
-static void fill_sockaddr_inet(SOCKADDR_INET *sa, uint8_t l3proto, const void *addr, uint16_t port)
+static void fill_sockaddr_inet(NSI_SOCKADDR_INET *sa, uint8_t l3proto, const void *addr, uint16_t port)
 {
 	memset(sa, 0, sizeof(*sa));
 	if (l3proto == IPPROTO_IPV6)
 	{
-		sa->Ipv6.sin6_family = AF_INET6;
+		sa->Ipv6.sin6_family = NSI_AF_INET6;
 		sa->Ipv6.sin6_port = WinDivertHelperHtons(port);
-		if (addr) memcpy(&sa->Ipv6.sin6_addr, addr, 16);
+		if (addr) memcpy(sa->Ipv6.sin6_addr, addr, 16);
 	}
 	else
 	{
-		sa->Ipv4.sin_family = AF_INET;
+		sa->Ipv4.sin_family = NSI_AF_INET;
 		sa->Ipv4.sin_port = WinDivertHelperHtons(port);
 		if (addr) memcpy(&sa->Ipv4.sin_addr, addr, 4);
 	}
@@ -682,29 +637,21 @@ const char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto,
 void winapp_cleanup(void)
 {
 	struct winapp_flow *flow, *flow_tmp;
-	struct winapp_applist *list, *list_tmp;
-	struct winapp_string *item, *item_tmp;
+	struct winapp_applist *elem, *tmp;
 	winapp_flow_stop();
 	HASH_ITER(hh, flows, flow, flow_tmp)
 	{
 		HASH_DEL(flows, flow);
 		free(flow);
 	}
-	HASH_ITER(hh, applists, list, list_tmp)
+	HASH_ITER(hh, applists, elem, tmp)
 	{
-		HASH_ITER(hh, list->items, item, item_tmp)
-		{
-			HASH_DEL(list->items, item);
-			free(item->name); free(item);
-		}
-		HASH_DEL(applists, list);
-		free(list->name); free(list);
+		strpool_destroy(&elem->items);
+		free(elem->str);
+		HASH_DEL(applists, elem);
+		free(elem);
 	}
-	HASH_ITER(hh, process_names, item, item_tmp)
-	{
-		HASH_DEL(process_names, item);
-		free(item->name); free(item);
-	}
+	strpool_destroy(&process_names);
 	if (nsi_module_owned && nsi_module)
 	{
 		FreeLibrary(nsi_module);

@@ -36,6 +36,34 @@ typedef struct _NPI_MODULEID {
 #define NSI_STORE_ACTIVE        1
 #define NSI_TCP_ALL_TABLE       3
 #define NSI_UDP_ENDPOINT_TABLE  1
+#define NSI_AF_INET             2
+#define NSI_AF_INET6            23
+
+typedef union _NSI_SOCKADDR_INET {
+	USHORT si_family;
+	struct {
+		USHORT sin_family;
+		USHORT sin_port;
+		UINT32 sin_addr;
+		CHAR sin_zero[8];
+	} Ipv4;
+	struct {
+		USHORT sin6_family;
+		USHORT sin6_port;
+		ULONG sin6_flowinfo;
+		UINT8 sin6_addr[16];
+		ULONG sin6_scope_id;
+	} Ipv6;
+} NSI_SOCKADDR_INET;
+
+struct nsi_tcp_conn_key {
+	NSI_SOCKADDR_INET local;
+	NSI_SOCKADDR_INET remote;
+};
+
+struct nsi_udp_endpoint_key {
+	NSI_SOCKADDR_INET local;
+};
 
 struct nsi_tcp_conn_static {
 	UINT unk[3];
