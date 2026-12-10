@@ -269,6 +269,7 @@ static struct func_list *funclist_entry_alloc(const char *func)
 	entry->payload_type = 0;
 	entry->range_in = entry->range_out = PACKET_RANGE_ALWAYS;
 	LIST_INIT(&entry->args);
+	*entry->instance = 0;	// filled by desync_profile_instances_refresh(); keep it a valid empty key until then
 	return entry;
 }
 
