@@ -132,8 +132,9 @@ nfset_get_script_multi()
 		echo "add element inet $ZAPRET_NFT_TABLE $set {"
 		while [ -n "$1" ]; do
 			# keep only address shaped lines. list content comes from the network and the output
-			# is fed to "nft -f -" , so a line containing } would escape the element block and run as a command
-			zzexist "$1" && zzcat "$1" | sed -nEe "/^[0-9A-Fa-f:.]+(\/[0-9]+)?$/s/^.+$/&,/p"
+			# is fed to "nft -f -" , so a line containing } would escape the element block and run as a command.
+			# ip2net compresses to a-b ranges, which the interval set takes, so the range must pass too
+			zzexist "$1" && zzcat "$1" | sed -nEe 's/[[:space:]]+$//; /^[0-9A-Fa-f:.]+(-[0-9A-Fa-f:.]+)?(\/[0-9]+)?$/s/^.+$/&,/p'
 			shift
 		done
 		echo "}"
