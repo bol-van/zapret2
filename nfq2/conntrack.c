@@ -53,7 +53,7 @@ static void ConntrackClearLua(t_ctrack *track)
 }
 void ConntrackClearLuaIfCutoff(t_ctrack *track)
 {
-	if (track->b_lua_in_cutoff && track->b_lua_out_cutoff && (track->lua_state!=LUA_NOREF || track->lua_instance_cutoff != LUA_NOREF))
+	if (track && track->b_lua_in_cutoff && track->b_lua_out_cutoff && (track->lua_state!=LUA_NOREF || track->lua_instance_cutoff != LUA_NOREF))
 	{
 		DLOG("lua state cleared\n");
 		ConntrackClearLua(track);
