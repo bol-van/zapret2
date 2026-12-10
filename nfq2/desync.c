@@ -770,7 +770,12 @@ static bool ipcache_get_hostname(const struct in_addr *a4, const struct in6_addr
 			ntopa46(a4, a6, s, sizeof(s));
 			DLOG("got cached hostname for %s : %s (is_ip=%u)\n", s, ipc->hostname, ipc->hostname_is_ip);
 		}
-		snprintf(hostname, hostname_buf_len, "%s", ipc->hostname);
+		// snprintf(dst,n,"%s",src) is a PLT call that parses a format string. this runs up to twice
+		// per incoming packet. bounded copy + explicit NUL leaves the same bytes and truncation
+		size_t l = strlen(ipc->hostname);
+		if (l >= hostname_buf_len) l = hostname_buf_len - 1;
+		memcpy(hostname, ipc->hostname, l);
+		hostname[l] = 0;
 		if (hostname_is_ip) *hostname_is_ip = ipc->hostname_is_ip;
 	}
 	else
