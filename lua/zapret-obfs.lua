@@ -138,8 +138,11 @@ function ippxor(ctx, desync)
 		l3_to==IPPROTO_ICMPV6 and not (desync.dis.ip6 and desync.dis.icmp))
 	then
 		DLOG("ippxor: packet rebuild")
-		local raw_ip = reconstruct_dissect(desync.dis, {ip6_preserve_next=true})
-		local dis = raw_ip and dissect(raw_ip)
+		-- reconstruct_dissect is a C function: on failure it raises, it does not return nil.
+		-- uncaught, that error lands in the desync pcall, which turns the verdict into PASS and
+		-- sends the original cleartext packet - the exact thing this branch must prevent
+		local ok, raw_ip = pcall(reconstruct_dissect, desync.dis, {ip6_preserve_next=true})
+		local dis = ok and raw_ip and dissect(raw_ip)
 		if not dis or (not dis.ip and not dis.ip6) then
 			-- the payload is already xored and the l3 protocol number is already changed.
 			-- returning no verdict here leaves the aggregate verdict at PASS, C does not rebuild
