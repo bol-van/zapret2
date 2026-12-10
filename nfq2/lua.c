@@ -1741,7 +1741,12 @@ void lua_push_ctrack(lua_State *L, const t_ctrack *ctrack, const t_ctrack_positi
 		lua_pushf_str(L, "l7proto", l7proto_str(ctrack->l7proto));
 		lua_pushf_str(L, "hostname", ctrack->hostname);
 		if (ctrack->hostname) lua_pushf_bool(L, "hostname_is_ip", ctrack->hostname_is_ip);
-		lua_pushf_reg(L, "lua_state", ctrack->lua_state);
+		if (ctrack->lua_state==LUA_NOREF)
+			// the ref is released by ConntrackClearLua(). strategies index track.lua_state
+			// unconditionally, so pushing nil makes every packet of the connection error out
+			lua_pushf_table(L, "lua_state");
+		else
+			lua_pushf_reg(L, "lua_state", ctrack->lua_state);
 		lua_pushf_bool(L, "lua_in_cutoff", ctrack->b_lua_in_cutoff);
 		lua_pushf_bool(L, "lua_out_cutoff", ctrack->b_lua_out_cutoff);
 		lua_pushf_number(L, "t_start", (lua_Number)ctrack->t_start.tv_sec + ctrack->t_start.tv_nsec/1000000000.);
