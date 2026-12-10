@@ -13,7 +13,7 @@ ZAPRET=/etc/init.d/zapret2
 	ZAPRET_RW=${ZAPRET_RW:-"$ZAPRET_BASE"}
 	ZAPRET_CONFIG=${ZAPRET_CONFIG:-"$ZAPRET_RW/config"}
 	CUSTOM_DIR="$ZAPRET_RW/init.d/openwrt"
-	. "$ZAPRET_CONFIG"
+	[ -f "$ZAPRET_CONFIG" ] && . "$ZAPRET_CONFIG"
 	. "$ZAPRET_BASE/common/base.sh"
 	. "$ZAPRET_BASE/common/fwtype.sh"
 
