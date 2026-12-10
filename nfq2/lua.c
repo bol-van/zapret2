@@ -2040,7 +2040,9 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 		case LUA_TNIL:
 			break;
 		case LUA_TNUMBER:
-			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)luaL_checkinteger(L,-1));
+			// do not use luaL_checkinteger() here. it raises, and this runs after the desync function
+			// lua_pcall has returned, with no protected frame around it
+			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)lua_tolint(L,-1));
 			have_plen = true;
 			break;
 		default:
@@ -2057,8 +2059,7 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 	LUA_STACK_GUARD_LEAVE(L, 0)
 	return b;
 err:
-	lua_pop(L, 1);
-	LUA_STACK_GUARD_LEAVE(L, 0)
+	LUA_STACK_GUARD_UNWIND(L)
 	return false;
 }
 
@@ -2155,8 +2156,7 @@ bool lua_reconstruct_iphdr(lua_State *L, int idx, struct ip *ip, size_t *len)
 	LUA_STACK_GUARD_LEAVE(L, 0)
 	return true;
 err:
-	lua_pop(L, 1);
-	LUA_STACK_GUARD_LEAVE(L, 0)
+	LUA_STACK_GUARD_UNWIND(L)
 	return false;
 }
 static int luacall_reconstruct_iphdr(lua_State *L)
@@ -2308,8 +2308,7 @@ bool lua_reconstruct_tcphdr(lua_State *L, int idx, struct tcphdr *tcp, size_t *l
 	LUA_STACK_GUARD_LEAVE(L, 0)
 	return b;
 err:
-	lua_pop(L, 1);
-	LUA_STACK_GUARD_LEAVE(L, 0)
+	LUA_STACK_GUARD_UNWIND(L)
 	return false;
 }
 static int luacall_reconstruct_tcphdr(lua_State *L)
@@ -2354,8 +2353,7 @@ bool lua_reconstruct_udphdr(lua_State *L, int idx, struct udphdr *udp)
 	LUA_STACK_GUARD_LEAVE(L, 0)
 	return true;
 err:
-	lua_pop(L, 1);
-	LUA_STACK_GUARD_LEAVE(L, 0)
+	LUA_STACK_GUARD_UNWIND(L)
 	return false;
 }
 static int luacall_reconstruct_udphdr(lua_State *L)
@@ -2399,8 +2397,7 @@ bool lua_reconstruct_icmphdr(lua_State *L, int idx, struct icmp46 *icmp)
 	LUA_STACK_GUARD_LEAVE(L, 0)
 	return true;
 err:
-	lua_pop(L, 1);
-	LUA_STACK_GUARD_LEAVE(L, 0)
+	LUA_STACK_GUARD_UNWIND(L)
 	return false;
 }
 static int luacall_reconstruct_icmphdr(lua_State *L)
