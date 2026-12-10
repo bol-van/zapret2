@@ -2404,6 +2404,8 @@ const char *wlan_ifidx2ssid(const struct wlan_interface_collection *w,int ifidx)
 }
 const char *wlan_ssid_search_ifname(const char *ifname)
 {
+	// ssid filters are opt-in. without any of them the linear scan below runs on every packet for nothing
+	if (!params.filter_ssid_present) return NULL;
 	return wlan_ifname2ssid(&wlans,ifname);
 }
 const char *wlan_ssid_search_ifidx(int ifidx)

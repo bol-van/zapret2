@@ -128,7 +128,7 @@ function ippxor(ctx, desync)
 
 	local l3_from = ip_proto_l3(desync.dis)
 	local l3_to = bitxor(l3_from, ippxor)
-	DLOG("ippxor: "..l3_from.." => "..l3_to)
+	if b_debug then DLOG("ippxor: "..l3_from.." => "..l3_to) end
 	fix_ip_proto(desync.dis, l3_to)
 
 	if	(not bdxor and dataxor or desync.arg.rebuild) and

@@ -99,10 +99,10 @@ function detect_payload_str(ctx, desync)
 	local data = desync.reasm_data or desync.dis.payload
 	local b = data and string.find(data,desync.arg.pattern,1,true)
 	if b then
-		DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.payload then desync.l7payload = desync.arg.payload end
 	else
-		DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.undetected then desync.l7payload = desync.arg.undetected end
 	end
 end
@@ -205,16 +205,16 @@ function verdict_aggregate(v1, v2)
 end
 function plan_instance_execute_preapplied(desync, verdict, instance)
 	if cutoff_shim_check(desync) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff") end
 	elseif not payload_match_filter(desync.l7payload, instance.payload_filter) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'") end
 	elseif not pos_check_range(desync, instance.range) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'") end
 	else
 		-- condition is satisfied. here blobs must be referenced
 		apply_arg_prefix(desync)
 		desync.arg.__prefix_applied = nil
-		DLOG("plan_instance_execute: calling '"..desync.func_instance.."'")
+		if b_debug then DLOG("plan_instance_execute: calling '"..desync.func_instance.."'") end
 		verdict = verdict_aggregate(verdict,_G[instance.func](nil, desync))
 	end
 	return verdict
@@ -1468,7 +1468,7 @@ function wsize_rewrite(dis, arg)
 	local b = false
 	if arg.wsize then
 		local wsize = tonumber(arg.wsize)
-		DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize)
+		if b_debug then DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize) end
 		dis.tcp.th_win = tonumber(arg.wsize)
 		b = true
 	end
@@ -1478,9 +1478,9 @@ function wsize_rewrite(dis, arg)
 			local scale = tonumber(arg.scale)
 			local oldscale = u8(dis.tcp.options[i].data)
 			if scale>oldscale then
-				DLOG("wsize_rewrite: not increasing scale factor")
+				if b_debug then DLOG("wsize_rewrite: not increasing scale factor") end
 			elseif scale<oldscale then
-				DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale)
+				if b_debug then DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale) end
 				dis.tcp.options[i].data = bu8(scale)
 				b = true
 			end
