@@ -57,10 +57,13 @@ int str_index(const char * const *strs, int count, const char *str)
 	return -1;
 }
 
-void rtrim(char *s)
+void trim(char *s)
 {
-	if (s)
-		for (char *p = s + strlen(s) - 1; p >= s && (*p == '\n' || *p == '\r'); p--) *p = '\0';
+	size_t n = strlen(s);
+	while (n && isspace((unsigned char)s[n-1])) s[--n] = 0;
+	char *p = s;
+	while (*p && isspace((unsigned char)*p)) p++;
+	if (p != s) memmove(s, p, strlen(p) + 1);
 }
 
 void replace_char(char *s, char from, char to)

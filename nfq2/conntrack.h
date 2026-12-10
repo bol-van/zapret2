@@ -62,6 +62,7 @@ typedef struct
 	t_ctrack_positions pos;
 
 	struct desync_profile *dp;		// desync profile cache
+	char *process_name;			// Windows process basename used by profile filters
 
 	uint8_t req_retrans_counter;		// number of request retransmissions
 	bool failure_detect_finalized;

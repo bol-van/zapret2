@@ -21,6 +21,34 @@ static void ut_oom_recover(void *elem)
 	oom = true;
 }
 
+
+struct str_pool *strpool_search(struct str_pool *pool, const char *s)
+{
+	struct str_pool *item;
+	HASH_FIND_STR(pool, s, item);
+	return item;
+}
+struct str_pool *strpool_add(struct str_pool **pool, const char *s)
+{
+	ADD_STR_POOL(struct str_pool, pool, s, strlen(s));
+	return elem;
+}
+// avoid dups
+struct str_pool *strpool_add_checked(struct str_pool **pool, const char *s)
+{
+	struct str_pool *item = strpool_search(*pool,s);
+	return item ? item : strpool_add(pool,s);
+}
+void strpool_destroy(struct str_pool **pool)
+{
+	DESTROY_STR_POOL(str_pool, pool)
+}
+
+
+void HostlistPoolDestroy(hostlist_pool **pp)
+{
+	DESTROY_STR_POOL(hostlist_pool, pp)
+}
 // for not zero terminated strings
 bool HostlistPoolAddStrLen(hostlist_pool **pp, const char *s, size_t slen, uint32_t flags)
 {
@@ -43,12 +71,6 @@ bool HostlistPoolCheckStr(hostlist_pool *p, const char *s)
 {
 	return HostlistPoolGetStr(p,s);
 }
-
-void HostlistPoolDestroy(hostlist_pool **pp)
-{
-	DESTROY_STR_POOL(hostlist_pool, pp)
-}
-
 
 
 void HostFailPoolDestroy(hostfail_pool **pp)

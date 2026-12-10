@@ -37,6 +37,7 @@
 
 #ifdef __CYGWIN__
 #include "win.h"
+#include "winapp.h"
 #endif
 
 #ifdef USE_SYSTEMD
@@ -1880,6 +1881,10 @@ static void exithelp(void)
 		" --wf-raw=<filter>|@<filename>\t\t\t\t; full raw windivert filter string or filename. replaces --wf-tcp,--wf-udp,--wf-raw-part\n"
 		" --wf-dup-check=0|1\t\t\t\t\t; 1 (default) = do not allow duplicate winws2 instances with the same wf filter\n"
 		" --wf-save=<filename>\t\t\t\t\t; save windivert filter string to a file and exit\n"
+
+		"\nWINDOWS APPLICATION LISTS:\n"
+		" --applist=<name>:<exe_list>|@<filename>\t\t; define a named process executable list\n"
+
 		"\nLOGICAL NETWORK FILTER:\n"
 		" --ssid-filter=ssid1[,ssid2,ssid3,...]\t\t\t; enable winws2 only if any of specified wifi SSIDs connected\n"
 		" --ssid-filter-neg=[0|1]\t\t\t\t; invert SSID filter\n"
@@ -1908,6 +1913,10 @@ static void exithelp(void)
 #ifdef HAS_FILTER_SSID
 		" --filter-ssid=ssid1[,ssid2,ssid3,...]\t\t\t; per profile wifi SSID filter\n"
 		" --filter-ssid-neg=[0|1]\t\t\t\t; invert SSID filter\n"
+#endif
+#ifdef __CYGWIN__
+		" --filter-applist=name[,name,...]\t\t\t; per profile process list filter\n"
+		" --filter-applist-neg=[0|1]\t\t\t\t; invert applist filter\n"
 #endif
 #ifdef __linux__
 		" --filter-mark=mark[/mask]\t\t\t\t; filter by fwmark. mark and mask can be decimal or 0xHEX\n"
@@ -2066,6 +2075,10 @@ enum opt_indices {
 	IDX_FILTER_SSID,
 	IDX_FILTER_SSID_NEG,
 #endif
+#ifdef __CYGWIN__
+	IDX_FILTER_APPLIST,
+	IDX_FILTER_APPLIST_NEG,
+#endif
 #ifdef __linux__
 	IDX_FILTER_MARK,
 #endif
@@ -2104,6 +2117,7 @@ enum opt_indices {
 	IDX_NLM_FILTER,
 	IDX_NLM_FILTER_NEG,
 	IDX_NLM_LIST,
+	IDX_APPLIST,
 #endif
 	IDX_LAST
 };
@@ -2176,6 +2190,10 @@ static const struct option long_options[] = {
 	[IDX_FILTER_SSID] = {"filter-ssid", required_argument, 0, 0},
 	[IDX_FILTER_SSID_NEG] = {"filter-ssid-neg", optional_argument, 0, 0},
 #endif
+#ifdef __CYGWIN__
+	[IDX_FILTER_APPLIST] = {"filter-applist", required_argument, 0, 0},
+	[IDX_FILTER_APPLIST_NEG] = {"filter-applist-neg", optional_argument, 0, 0},
+#endif
 #ifdef __linux__
 	[IDX_FILTER_MARK] = {"filter-mark", required_argument, 0, 0},
 #endif
@@ -2214,6 +2232,7 @@ static const struct option long_options[] = {
 	[IDX_NLM_FILTER] = {"nlm-filter", required_argument, 0, 0},
 	[IDX_NLM_FILTER_NEG] = {"nlm-filter-neg", optional_argument, 0, 0},
 	[IDX_NLM_LIST] = {"nlm-list", optional_argument, 0, 0},
+	[IDX_APPLIST] = {"applist", required_argument, 0, 0},
 #endif
 	[IDX_LAST] = {NULL, 0, NULL, 0},
 };
@@ -2882,7 +2901,7 @@ int main(int argc, char **argv)
 		case IDX_FILTER_SSID:
 			if (!parse_strlist(optarg, &dp->filter_ssid))
 			{
-				DLOG_ERR("strlist_add failed\n");
+				DLOG_ERR("Invalid --filter-ssid value : %s\n",optarg);
 				exit_clean(1);
 			}
 			params.filter_ssid_present = true;
@@ -2890,6 +2909,46 @@ int main(int argc, char **argv)
 		case IDX_FILTER_SSID_NEG:
 			dp->filter_ssid_neg = !optarg || atoi(optarg);
 			dp->b_filter_ssid_neg = true;
+			break;
+#endif
+#ifdef __CYGWIN__
+		case IDX_FILTER_APPLIST:
+			// app lists in the filter must be already declared
+			// resolve names once and put applist pointers to the filter
+			{
+				struct str_list_head list;
+				struct str_list *entry;
+				struct winapp_applist *applist;
+
+				LIST_INIT(&list);
+				if (!parse_strlist(optarg, &list))
+				{
+					strlist_destroy(&list);
+					DLOG_ERR("Invalid --filter-applist value : %s\n",optarg);
+					exit_clean(1);
+				}
+				LIST_FOREACH(entry, &list, next)
+				{
+					applist = winapp_applist_search(params.applists, entry->str);
+					if (!applist)
+					{
+						DLOG_ERR("non-existent app list '%s'\n", entry->str);
+						strlist_destroy(&list);
+						exit_clean(1);
+					}
+					if (!winapp_appfilter_add_checked(&dp->filter_applist, applist))
+					{
+						DLOG_ERR("could not add list '%s' to filter\n", entry->str);
+						strlist_destroy(&list);
+						exit_clean(1);
+					}
+				}
+				strlist_destroy(&list);
+			}
+			break;
+		case IDX_FILTER_APPLIST_NEG:
+			dp->filter_applist_neg = !optarg || atoi(optarg);
+			dp->b_filter_applist_neg = true;
 			break;
 #endif
 #ifdef __linux__
@@ -3181,6 +3240,13 @@ fmark_err:
 				exit_clean(1);
 			}
 			exit_clean(0);
+		case IDX_APPLIST:
+			if (!winapp_applist_add(&params.applists, optarg))
+			{
+				DLOG_ERR("bad --applist value: %s\n", optarg);
+				exit_clean(1);
+			}
+			break;
 
 #endif
 		}
@@ -3288,7 +3354,17 @@ fmark_err:
 			}
 		}
 
-#ifndef __CYGWIN__
+#ifdef __CYGWIN__
+		if (!LIST_EMPTY(&dp->filter_applist))
+		{
+			params.applist_present = true;
+			if (params.ctrack_disable)
+			{
+				DLOG_ERR("applist filters not supported without conntrack\n");
+				exit_clean(1);
+			}
+		}
+#else
 		if (params.droproot)
 #endif
 		{

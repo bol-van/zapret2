@@ -8,6 +8,7 @@
 #include "helpers.h"
 #include "sec.h"
 #include "timer.h"
+#include "winapp.h"
 
 #include <sys/param.h>
 #include <sys/types.h>
@@ -77,6 +78,10 @@ struct desync_profile
 #ifdef __linux__
 	uint32_t filter_mark,filter_mark_mask;
 #endif
+#ifdef __CYGWIN__
+	struct winapp_appfilter_head filter_applist;
+	bool filter_applist_neg;
+#endif
 
 	// list of pointers to ipsets
 	struct ipset_collection_head ips_collection, ips_collection_exclude;
@@ -102,6 +107,9 @@ struct desync_profile
 	bool b_filter_l3, b_filter_l7;
 #ifdef HAS_FILTER_SSID
 	bool b_filter_ssid_neg;
+#endif
+#ifdef __CYGWIN__
+	bool b_filter_applist_neg;
 #endif
 #ifdef __linux__
 	bool b_filter_mark;
@@ -194,6 +202,11 @@ struct params_s
 
 #ifdef HAS_FILTER_SSID
 	bool filter_ssid_present;
+#endif
+
+#ifdef __CYGWIN__
+	struct winapp_applist *applists;
+	bool applist_present;
 #endif
 
 	bool cache_hostname;

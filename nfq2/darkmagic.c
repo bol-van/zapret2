@@ -18,6 +18,7 @@
 #include "helpers.h"
 #include "params.h"
 #include "nfqws.h"
+#include "winapp.h"
 
 #ifdef __CYGWIN__
 #include "timer.h"
@@ -1122,7 +1123,8 @@ bool win_sandbox(void)
 
 
 static HANDLE w_filter = NULL;
-static OVERLAPPED ovl = { .hEvent = NULL };
+static HANDLE ovl_event = NULL;
+static OVERLAPPED ovl;
 static const struct str_list_head *wlan_filter_ssid = NULL, *nlm_filter_net = NULL;
 static bool wlan_filter_ssid_neg = false, nlm_filter_net_neg = false;
 static DWORD logical_net_filter_tick=0;
@@ -1606,11 +1608,12 @@ void rawsend_cleanup(void)
 		WinDivertClose(w_filter);
 		w_filter=NULL;
 	}
-	if (ovl.hEvent)
+	if (ovl_event)
 	{
-		CloseHandle(ovl.hEvent);
-		ovl.hEvent=NULL;
+		CloseHandle(ovl_event);
+		ovl_event=NULL;
 	}
+	winapp_cleanup();
 }
 bool windivert_init(const char *filter, INT16 prio)
 {
@@ -1618,8 +1621,8 @@ bool windivert_init(const char *filter, INT16 prio)
 	w_filter = windivert_init_filter(filter, prio, 0);
 	if (w_filter)
 	{
-		ovl.hEvent = CreateEventW(NULL,FALSE,FALSE,NULL);
-		if (!ovl.hEvent)
+		ovl_event = CreateEventW(NULL,FALSE,FALSE,NULL);
+		if (!ovl_event)
 		{
 			w_win32_error = GetLastError();
 			rawsend_cleanup();
@@ -1679,6 +1682,8 @@ static bool windivert_recv_filter(HANDLE hFilter, uint8_t *packet, size_t *len, 
 		tmax = 0;
 	}
 
+	ZeroMemory(&ovl,sizeof(ovl));
+	ovl.hEvent = ovl_event;
 	wac = *wa_count * sizeof(WINDIVERT_ADDRESS);
 	if (WinDivertRecvEx(hFilter, packet, *len, &recv_len, 0, wa, &wac, &ovl))
 	{
@@ -1702,7 +1707,7 @@ static bool windivert_recv_filter(HANDLE hFilter, uint8_t *packet, size_t *len, 
 				else
 					twait = 50;
 				// make signals working
-				if (WaitForSingleObject(ovl.hEvent,twait)!=WAIT_TIMEOUT) break;
+				if (WaitForSingleObject(ovl_event, twait)!=WAIT_TIMEOUT) break;
 				if (windivert_recv_exit())
 					return false;
 				if (params.timers && !tmax)

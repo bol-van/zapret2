@@ -1004,7 +1004,6 @@ static int luacall_lua_cutoff(lua_State *L)
 		// lua cutoff is one way transition
 		if (bIn) ctx->ctrack->b_lua_in_cutoff = true;
 		if (bOut) ctx->ctrack->b_lua_out_cutoff = true;
-		ConntrackClearLuaIfCutoff(ctx->ctrack);
 	}
 	else
 		DLOG("lua cutoff requested from '%s' in=%u out=%u but not possible without conntrack\n",ctx->instance,bIn,bOut);

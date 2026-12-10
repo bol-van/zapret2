@@ -9,6 +9,7 @@
 
 #include "pools.h"
 #include "lua.h"
+#include "winapp.h"
 
 #ifdef BSD
 const char *progname = "dvtws2";
@@ -340,6 +341,9 @@ void dp_init_dynamic(struct desync_profile *dp)
 	LIST_INIT(&dp->icf);
 	LIST_INIT(&dp->ipf);
 	LIST_INIT(&dp->lua_desync);
+#ifdef __CYGWIN__
+	LIST_INIT(&dp->filter_applist);
+#endif
 #ifdef HAS_FILTER_SSID
 	LIST_INIT(&dp->filter_ssid);
 #endif
@@ -353,6 +357,9 @@ bool dp_empty_filter(const struct desync_profile *dp)
 #endif
 #ifdef HAS_FILTER_SSID
 		LIST_EMPTY(&dp->filter_ssid) &&
+#endif
+#ifdef __CYGWIN__
+		LIST_EMPTY(&dp->filter_applist) &&
 #endif
 		LIST_EMPTY(&dp->pf_tcp) &&
 		LIST_EMPTY(&dp->pf_udp) &&
@@ -388,6 +395,9 @@ static void dp_clear_dynamic(struct desync_profile *dp)
 	icmp_filters_destroy(&dp->icf);
 	ipp_filters_destroy(&dp->ipf);
 	funclist_destroy(&dp->lua_desync);
+#ifdef __CYGWIN__
+	winapp_appfilter_destroy(&dp->filter_applist);
+#endif
 #ifdef HAS_FILTER_SSID
 	strlist_destroy(&dp->filter_ssid);
 #endif
@@ -442,6 +452,9 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 	DP_COPY_SIMPLE(hostlist_auto_udp_out)
 	DP_COPY_SIMPLE(hostlist_auto_udp_in)
 	DP_COPY_SIMPLE(filter_l7)
+#ifdef __CYGWIN__
+	DP_COPY_SIMPLE(filter_applist_neg)
+#endif
 #ifdef HAS_FILTER_SSID
 	DP_COPY_SIMPLE(filter_ssid_neg)
 #endif
@@ -484,6 +497,9 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 		to->hostlist_auto = from->hostlist_auto;
 	}
 	if (
+#ifdef __CYGWIN__
+		!winapp_appfilter_copy(&to->filter_applist, &from->filter_applist) ||
+#endif
 #ifdef HAS_FILTER_SSID
 		!strlist_copy(&to->filter_ssid, &from->filter_ssid) ||
 #endif
@@ -590,6 +606,7 @@ void cleanup_params(struct params_s *params)
 	TimerPoolDestroy(&params->timers);
 
 #ifdef __CYGWIN__
+	winapp_applists_destroy(&params->applists);
 	strlist_destroy(&params->ssid_filter);
 	strlist_destroy(&params->nlm_filter);
 	strlist_destroy(&params->wf_raw_part);
