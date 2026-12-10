@@ -65,10 +65,16 @@ static void onhup(int sig)
 	size_t wr = write(1, msg, strlen(msg));
 	bReload = true;
 }
+#ifdef __linux__
+static void ifname_cache_invalidate(void);	// defined below with the cache
+#endif
 static void ReloadCheck()
 {
 	if (bReload)
 	{
+#ifdef __linux__
+		ifname_cache_invalidate(); // interfaces can be renamed in place: ifindex survives, cached name does not
+#endif
 		ResetAllHostlistsModTime();
 		if (!LoadAllHostLists())
 		{
@@ -289,6 +295,10 @@ struct nfq_cb_data
 #define IFNAME_CACHE_MAX 16
 static struct { int ifindex; char name[IFNAMSIZ]; } ifname_cache[IFNAME_CACHE_MAX];
 static unsigned int ifname_cache_next;
+static void ifname_cache_invalidate(void)
+{
+	memset(ifname_cache, 0, sizeof(ifname_cache));
+}
 // fills name and returns true on success. name is left empty if there is no interface for ifindex
 static bool ifname_by_index(int sock, int ifindex, char *name, size_t namesize)
 {
