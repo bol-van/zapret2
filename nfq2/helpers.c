@@ -294,7 +294,7 @@ bool seq_within(uint32_t s, uint32_t s1, uint32_t s2)
 
 bool ipv6_addr_is_zero(const struct in6_addr *a)
 {
-	return !memcmp(a, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16);
+	return !a->s6_addr32[0] && !a->s6_addr32[1] && !a->s6_addr32[2] && !a->s6_addr32[3];
 }
 
 

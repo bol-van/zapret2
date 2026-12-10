@@ -1768,14 +1768,16 @@ static bool feed_dns_response(const uint8_t *a, size_t len)
 	if (!params.cache_hostname) return true;
 
 	// check of minimum header length and response flag
-	uint16_t k, typ, off, dlen, qcount = a[4]<<8 | a[5], acount = a[6]<<8 | a[7];
+	uint16_t k, typ, off, dlen, qcount, acount;
 	char s_ip[INET6_ADDRSTRLEN];
 	const uint8_t *b = a, *p;
 	const uint8_t *e = b + len;
 	size_t nl;
 	char name[256] = "";
 
-	if (!qcount || len<12 || !(a[2]&0x80)) return false;
+	if (len<12 || !(a[2]&0x80)) return false;
+	qcount = a[4]<<8 | a[5]; acount = a[6]<<8 | a[7];
+	if (!qcount) return false;
 	if (!acount)
 	{
 		DLOG("skipping DNS response without answer\n");

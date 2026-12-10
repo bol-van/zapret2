@@ -795,7 +795,7 @@ bool TLSMod(const struct fake_tls_mod *tls_mod, const uint8_t *payload, size_t p
 	const uint8_t *ext;
 	size_t extlen,slen,extlen_offset=0,padlen_offset=0;
 
-	if (!IsTLSClientHello(fake_tls, *fake_tls_size, false) || (*fake_tls_size < (44 + fake_tls[43]))) // has session id ?
+	if (*fake_tls_size < 44 || !IsTLSClientHello(fake_tls, *fake_tls_size, false) || (*fake_tls_size < (44 + fake_tls[43]))) // has session id ?
 	{
 		DLOG_ERR("cannot apply tls mod. tls structure invalid\n");
 		return false;

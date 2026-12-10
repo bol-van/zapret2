@@ -388,3 +388,6 @@ v0.9.4.3
 * builder_linux: DYNAMIC=1 - build with dynamic musl
 * builder_linux: LUAEXPORT=1 - export lua functions in DYNAMIC mode
 * builder_linux: org.conman.dns lua module build example
+* nfq2: check dns header length before reading the question and answer counters
+* nfq2: do not read the session id length from a fake tls blob shorter than the header
+* nfq2: ipv6_addr_is_zero compared 16 bytes against a 15 byte literal
