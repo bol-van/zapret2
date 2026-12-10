@@ -1229,10 +1229,16 @@ report_append()
 	# $2 - test function + ipver
 	# $3 - value
 	local hashstr hash hashvar hashcountvar val ct
+	# the args end up inside a double quoted eval string, so $() and backticks in them execute.
+	# strategy text comes from blockcheck2.d/*/list_*.txt and domains from user input
+	local esc1 esc2 esc3
+	esc1=$(printf '%s' "$1" | sed -e 's/[\\`$"]/\\&/g')
+	esc2=$(printf '%s' "$2" | sed -e 's/[\\`$"]/\\&/g')
+	esc3=$(printf '%s' "$3" | sed -e 's/[\\`$"]/\\&/g')
 
 	# save resources if only one domain
 	[ "$DOMAINS_COUNT" -gt 1 ] && {
-		hashstr="$2 : $3"
+		hashstr="$esc2 : $esc3"
 		hash="$(echo -n "$hashstr" | md5f)"
 		hashvar=RESHASH_${hash}
 		hashcountvar=${hashvar}_COUNTER
@@ -1253,12 +1259,6 @@ report_append()
 	}
 
 	NREPORT=${NREPORT:-0}
-	# the args end up inside a double quoted eval string, so $() and backticks in them execute.
-	# strategy text comes from blockcheck2.d/*/list_*.txt and domains from user input
-	local esc1 esc2 esc3
-	esc1=$(printf '%s' "$1" | sed -e 's/[\\`$"]/\\&/g')
-	esc2=$(printf '%s' "$2" | sed -e 's/[\\`$"]/\\&/g')
-	esc3=$(printf '%s' "$3" | sed -e 's/[\\`$"]/\\&/g')
 	eval REPORT_${NREPORT}=\"$esc2 $esc1 : $esc3\"
 	NREPORT=$(($NREPORT+1))
 }
