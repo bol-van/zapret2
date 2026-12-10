@@ -6,7 +6,7 @@
 
 #include "params.h"
 #include "lua.h"
-#include "winapp.h"
+#include "applist.h"
 
 #undef uthash_nonfatal_oom
 #define uthash_nonfatal_oom(elt) ut_oom_recover(elt)
@@ -127,7 +127,7 @@ static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
 	t->lua_state = luaL_ref(params.L, LUA_REGISTRYINDEX);
 	lua_newtable(params.L);
 	t->lua_instance_cutoff = luaL_ref(params.L, LUA_REGISTRYINDEX);
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	if (params.applist_present) // do not waste cpu if not
 	{
 		// result is malloced
@@ -398,7 +398,7 @@ void ConntrackPoolDump(const t_conntrack *p)
 				t->track.pos.server.seq_last, t->track.pos.server.pos);
 		printf(" req_retrans=%u cutoff=%u lua_in_cutoff=%u lua_out_cutoff=%u hostname=%s l7proto=%s",
 			t->track.req_retrans_counter, t->track.b_cutoff, t->track.b_lua_in_cutoff, t->track.b_lua_out_cutoff, t->track.hostname ? t->track.hostname : "", l7proto_str(t->track.l7proto));
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 		printf(" process_name=%s", t->track.process_name ? t->track.process_name : "");
 #endif
 		printf("\n");

@@ -8,7 +8,7 @@
 #include "helpers.h"
 #include "sec.h"
 #include "timer.h"
-#include "winapp.h"
+#include "applist.h"
 
 #include <sys/param.h>
 #include <sys/types.h>
@@ -68,7 +68,7 @@ struct desync_profile
 	struct ipp_filters_head ipf;
 	uint64_t filter_l7;	// L7_PROTO_* bits
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	// per profile ssid filter
 	// annot use global filter because it's not possible to bind multiple instances to a single queue
 	// it's possible to run multiple winws2 instances on the same windivert filter, but it's not the case for linux
@@ -78,7 +78,7 @@ struct desync_profile
 #ifdef __linux__
 	uint32_t filter_mark,filter_mark_mask;
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	struct winapp_appfilter_head filter_applist;
 	bool filter_applist_neg;
 #endif
@@ -105,10 +105,10 @@ struct desync_profile
 	bool b_hostlist_auto_retrans_maxseq, b_hostlist_auto_incoming_maxseq, b_hostlist_auto_retrans_reset;
 	bool b_hostlist_auto_udp_out, b_hostlist_auto_udp_in;
 	bool b_filter_l3, b_filter_l7;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	bool b_filter_ssid_neg;
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	bool b_filter_applist_neg;
 #endif
 #ifdef __linux__
@@ -200,11 +200,11 @@ struct params_s
 	t_conntrack conntrack;
 	bool ctrack_disable, server;
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	bool filter_ssid_present;
 #endif
 
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	struct winapp_applist *applists;
 	bool applist_present;
 #endif

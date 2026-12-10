@@ -1,6 +1,8 @@
 #pragma once
 
-#ifdef __CYGWIN__
+#include "nfqws.h"
+
+#if HAS_APPLIST == 1
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +32,6 @@ void winapp_appfilter_destroy(struct winapp_appfilter_head *head);
 
 // network byte order !
 char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port);
-
 void winapp_cleanup(void);
 
 #endif

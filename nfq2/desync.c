@@ -4,7 +4,7 @@
 #include <errno.h>
 
 #include "desync.h"
-#include "winapp.h"
+#include "applist.h"
 #include "protocol.h"
 #include "params.h"
 #include "helpers.h"
@@ -238,7 +238,7 @@ static bool dp_match(
 		// L3 filter does not match
 		return false;
 
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	// fast path pre-check
 	if (!LIST_EMPTY(&dp->filter_applist) && !match->process_name)
 		return false;
@@ -265,12 +265,12 @@ static bool dp_match(
 			if (!ipp_filters_match(&dp->ipf, match->l3proto)) return false;
 	}
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	if (!LIST_EMPTY(&dp->filter_ssid) && (!strlist_search(&dp->filter_ssid, match->ssid) ^ dp->filter_ssid_neg))
 		return false;
 #endif
 
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	if (!LIST_EMPTY(&dp->filter_applist))
 	{
 		// full list check. process_name=NULL already checked
@@ -341,12 +341,28 @@ static struct desync_profile *dp_find(
 		{
 			char sr[INET6_ADDRSTRLEN];
 			ntopa46(ipr, ipr6, sr, sizeof(sr));
-			DLOG("desync profile search for %s ip1=%s ip2=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s' process_name='%s'\n",
-				s_proto, s, sr, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "", process_name ? process_name : "");
+			DLOG("desync profile search for %s ip1=%s ip2=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'"
+#if HAS_APPLIST == 1
+				" process_name='%s'"
+#endif
+				"\n",
+				s_proto, s, sr, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : ""
+#if HAS_APPLIST == 1
+				, process_name ? process_name : ""
+#endif
+			);
 		}
 		else
-			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s' process_name='%s'\n",
-				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "", process_name ? process_name : "");
+			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'"
+#if HAS_APPLIST == 1
+				" process_name='%s'"
+#endif
+				"\n",
+				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : ""
+#if HAS_APPLIST == 1
+				, process_name ? process_name : ""
+#endif
+			);
 	}
 	LIST_FOREACH(dpl, head, next)
 	{
@@ -1284,7 +1300,7 @@ static bool play_prolog(
 		ps->bReverseFixed = ps->bReverse ^ params.server;
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
 		ifname = ps->bReverseFixed ? ifin : ifout;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		ps->ssid = wlan_ssid_search_ifname(ifname);
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
@@ -1314,7 +1330,7 @@ static bool play_prolog(
 		ps->bReverseFixed = ps->ctrack ? (ps->bReverse ^ params.server) : (ps->bReverse = ifin && *ifin && (!ifout || !*ifout));
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
 		ifname = ps->bReverseFixed ? ifin : ifout;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		ps->ssid = wlan_ssid_search_ifname(ifname);
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
@@ -2097,7 +2113,7 @@ static uint8_t dpi_desync_icmp_packet(
 
 	bReverseFixed = ctrack ? (bReverse ^ params.server) : (bReverse = ifin && *ifin && (!ifout || !*ifout));
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	ifname = bReverse ? ifin : ifout;
 	if ((ssid = wlan_ssid_search_ifname(ifname)))
 		DLOG("found ssid for %s : %s\n", ifname, ssid);
@@ -2189,7 +2205,7 @@ static uint8_t dpi_desync_ip_packet(
 	struct desync_profile *dp;
 
 	extract_endpoints(dis->ip, dis->ip6, NULL, NULL, &src, &dst);
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	if ((ssid = wlan_ssid_search_ifname(ifin)))
 		DLOG("found ssid for %s : %s\n", ifin, ssid);
 	else

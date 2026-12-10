@@ -37,7 +37,7 @@
 
 #ifdef __CYGWIN__
 #include "win.h"
-#include "winapp.h"
+#include "applist.h"
 #endif
 
 #ifdef USE_SYSTEMD
@@ -515,7 +515,7 @@ static int nfq_main(void)
 	if (!nfq_init(&h, &qh, &cbdata))
 		goto err;
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	if (params.filter_ssid_present)
 	{
 		if (!wlan_info_init())
@@ -575,7 +575,7 @@ static int nfq_main(void)
 					DLOG_ERR("recv from nfq returned 0 !\n");
 					goto err;
 				}
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 				if (params.filter_ssid_present)
 					if (!wlan_info_get_rate_limited())
 						DLOG_ERR("cannot get wlan info\n");
@@ -616,7 +616,7 @@ ex:
 	nfq_deinit(&h, &qh);
 	if (cbdata.sock>=0) close(cbdata.sock);
 	lua_shutdown();
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	wlan_info_deinit();
 #endif
 	rawsend_cleanup();
@@ -1910,11 +1910,11 @@ static void exithelp(void)
 		" --filter-icmp=type[:code]|*\t\t\t\t; ICMP type+code filter. setting icmp filter and not setting others denies others. comma separated list allowed.\n"
 		" --filter-ipp=proto\t\t\t\t\t; IP protocol filter. setting up ipp filter and not setting others denies others. comma separated list allowed.\n"
 		" --filter-l7=proto[,proto]\t\t\t\t; L6-L7 protocol filter : %s\n"
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		" --filter-ssid=ssid1[,ssid2,ssid3,...]\t\t\t; per profile wifi SSID filter\n"
 		" --filter-ssid-neg=[0|1]\t\t\t\t; invert SSID filter\n"
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 		" --filter-applist=name[,name,...]\t\t\t; per profile process list filter\n"
 		" --filter-applist-neg=[0|1]\t\t\t\t; invert applist filter\n"
 #endif
@@ -2071,11 +2071,11 @@ enum opt_indices {
 	IDX_FILTER_ICMP,
 	IDX_FILTER_IPP,
 	IDX_FILTER_L7,
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	IDX_FILTER_SSID,
 	IDX_FILTER_SSID_NEG,
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	IDX_FILTER_APPLIST,
 	IDX_FILTER_APPLIST_NEG,
 #endif
@@ -2117,6 +2117,8 @@ enum opt_indices {
 	IDX_NLM_FILTER,
 	IDX_NLM_FILTER_NEG,
 	IDX_NLM_LIST,
+#endif
+#if HAS_APPLIST == 1
 	IDX_APPLIST,
 #endif
 	IDX_LAST
@@ -2186,11 +2188,11 @@ static const struct option long_options[] = {
 	[IDX_FILTER_ICMP] = {"filter-icmp", required_argument, 0, 0},
 	[IDX_FILTER_IPP] = {"filter-ipp", required_argument, 0, 0},
 	[IDX_FILTER_L7] = {"filter-l7", required_argument, 0, 0},
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	[IDX_FILTER_SSID] = {"filter-ssid", required_argument, 0, 0},
 	[IDX_FILTER_SSID_NEG] = {"filter-ssid-neg", optional_argument, 0, 0},
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 	[IDX_FILTER_APPLIST] = {"filter-applist", required_argument, 0, 0},
 	[IDX_FILTER_APPLIST_NEG] = {"filter-applist-neg", optional_argument, 0, 0},
 #endif
@@ -2232,8 +2234,12 @@ static const struct option long_options[] = {
 	[IDX_NLM_FILTER] = {"nlm-filter", required_argument, 0, 0},
 	[IDX_NLM_FILTER_NEG] = {"nlm-filter-neg", optional_argument, 0, 0},
 	[IDX_NLM_LIST] = {"nlm-list", optional_argument, 0, 0},
+#endif
+
+#if HAS_APPLIST == 1
 	[IDX_APPLIST] = {"applist", required_argument, 0, 0},
 #endif
+
 	[IDX_LAST] = {NULL, 0, NULL, 0},
 };
 
@@ -2897,7 +2903,7 @@ int main(int argc, char **argv)
 			}
 			dp->b_filter_l7 = true;
 			break;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		case IDX_FILTER_SSID:
 			if (!parse_strlist(optarg, &dp->filter_ssid))
 			{
@@ -2911,7 +2917,7 @@ int main(int argc, char **argv)
 			dp->b_filter_ssid_neg = true;
 			break;
 #endif
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 		case IDX_FILTER_APPLIST:
 			// app lists in the filter must be already declared
 			// resolve names once and put applist pointers to the filter
@@ -3240,6 +3246,8 @@ fmark_err:
 				exit_clean(1);
 			}
 			exit_clean(0);
+#endif
+#if HAS_APPLIST == 1
 		case IDX_APPLIST:
 			if (!winapp_applist_add(&params.applists, optarg))
 			{
@@ -3247,7 +3255,6 @@ fmark_err:
 				exit_clean(1);
 			}
 			break;
-
 #endif
 		}
 	}
@@ -3354,7 +3361,7 @@ fmark_err:
 			}
 		}
 
-#ifdef __CYGWIN__
+#if HAS_APPLIST == 1
 		if (!LIST_EMPTY(&dp->filter_applist))
 		{
 			params.applist_present = true;
@@ -3364,7 +3371,9 @@ fmark_err:
 				exit_clean(1);
 			}
 		}
-#else
+#endif
+
+#ifndef __CYGWIN__
 		if (params.droproot)
 #endif
 		{

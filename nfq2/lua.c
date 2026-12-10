@@ -3296,7 +3296,7 @@ static int lua_get_ifaddrs(lua_State *L)
 #endif
 					if (index) lua_pushf_int(L, "index", index);
 					lua_pushf_int(L, "flags", a->ifa_flags);
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 					lua_pushf_str(L, "ssid", wlan_ssid_search_ifname(ifname));
 #endif
 					memset(ifr.ifr_name,0,sizeof(ifr.ifr_name));

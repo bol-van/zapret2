@@ -18,7 +18,7 @@
 #include "helpers.h"
 #include "params.h"
 #include "nfqws.h"
-#include "winapp.h"
+#include "applist.h"
 
 #ifdef __CYGWIN__
 #include "timer.h"
@@ -1613,7 +1613,9 @@ void rawsend_cleanup(void)
 		CloseHandle(ovl_event);
 		ovl_event=NULL;
 	}
+#if defined(__CYGWIN__) && HAS_APPLIST == 1
 	winapp_cleanup();
+#endif
 }
 bool windivert_init(const char *filter, INT16 prio)
 {
@@ -2084,7 +2086,7 @@ bool rawsend_queue(struct rawpacket_queue *q)
 
 
 
-#if defined(HAS_FILTER_SSID) && defined(__linux__)
+#if HAS_FILTER_SSID == 1 && defined(__linux__)
 
 // linux-specific wlan retrieval implementation
 
@@ -2387,7 +2389,7 @@ bool wlan_info_get_rate_limited(void)
 #endif
 
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 const char *wlan_ifname2ssid(const struct wlan_interface_collection *w, const char *ifname)
 {
 	int i;

@@ -1,3 +1,7 @@
+#include "applist.h"
+
+#if HAS_APPLIST == 1
+
 #ifdef __CYGWIN__
 
 #define _WIN32_WINNT 0x0600  	 // Windows Vista
@@ -16,9 +20,11 @@ typedef struct in6_addr IN6_ADDR, *PIN6_ADDR, *LPIN6_ADDR;
 #include <iphlpapi.h>
 #include <iptypes.h>
 
+#endif
+
+#include <errno.h>
 #include <ifaddrs.h>
 
-#include "winapp.h"
 #include "helpers.h"
 #include "params.h"
 
@@ -31,7 +37,6 @@ static void ut_oom_recover(void *item)
 }
 
 #define WINAPP_PATH_MAX 1024
-
 
 static struct winapp_appfilter *winapp_appfilter_entry_alloc(const winapp_applist *applist)
 {
@@ -100,6 +105,8 @@ struct winapp_applist *winapp_applist_search(struct winapp_applist *applists, co
 }
 
 
+#ifdef __CYGWIN__
+
 // result is malloced
 static char *process_name_from_wide(LPCWSTR path)
 {
@@ -140,6 +147,26 @@ static char *normalize_process_name(const char *input)
 	return process_name_from_wide(wide);
 }
 
+static bool applist_add_process(struct winapp_applist *list, const char *input)
+{
+	char *normalized = normalize_process_name(input);
+	if (!normalized) return false;
+	bool ok = strpool_add_checked(&list->items, normalized);
+	free(normalized);
+	return ok;
+}
+
+#else
+
+static bool applist_add_process(struct winapp_applist *list, const char *input)
+{
+	return strpool_add_checked(&list->items, input);
+}
+
+
+#endif
+
+
 static struct winapp_applist *applist_add(struct winapp_applist **applists, const char *name)
 {
 	struct winapp_applist *list;
@@ -148,15 +175,6 @@ static struct winapp_applist *applist_add(struct winapp_applist **applists, cons
 	ADD_STR_POOL(struct winapp_applist, applists, name, strlen(name));
 	elem->items = NULL;
 	return elem;
-}
-
-static bool applist_add_process(struct winapp_applist *list, const char *input)
-{
-	char *normalized = normalize_process_name(input);
-	if (!normalized) return false;
-	bool ok = strpool_add_checked(&list->items, normalized);
-	free(normalized);
-	return ok;
 }
 
 static bool applist_load_file(struct winapp_applist *list, const char *filename)
@@ -240,47 +258,6 @@ bool winapp_applist_add(struct winapp_applist **applists, const char *name)
 	free(copy);
 	return ok;
 }
-
-
-static char *process_name_for_pid(UINT32 pid)
-{
-	SYSTEM_PROCESS_ID_INFORMATION info;
-	WCHAR stack_buf[512];
-	LPWSTR dyn_buf = NULL;
-	LPWSTR buf = stack_buf;
-	NTSTATUS status;
-	char *name = NULL;
-
-	if (!pid) return NULL;
-
-	memset(&info, 0, sizeof(info));
-	info.ProcessId = (HANDLE)(ULONG_PTR)pid;
-	info.ImageName.Length = 0;
-	info.ImageName.MaximumLength = sizeof(stack_buf) - sizeof(WCHAR);
-	info.ImageName.Buffer = stack_buf;
-
-	status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
-	if (status == STATUS_INFO_LENGTH_MISMATCH && info.ImageName.MaximumLength)
-	{
-		size_t alloc_bytes = (size_t)info.ImageName.MaximumLength + sizeof(WCHAR);
-		dyn_buf = malloc(alloc_bytes);
-		if (!dyn_buf) return NULL;
-		buf = dyn_buf;
-		info.ImageName.Length = 0;
-		info.ImageName.Buffer = dyn_buf;
-		status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
-	}
-	if (NT_SUCCESS(status) && info.ImageName.Buffer == buf &&
-		info.ImageName.Length > 0 && info.ImageName.Length <= info.ImageName.MaximumLength &&
-		(info.ImageName.Length % sizeof(WCHAR)) == 0)
-	{
-		buf[info.ImageName.Length / sizeof(WCHAR)] = 0;
-		name = process_name_from_wide(buf);
-	}
-	free(dyn_buf);
-	return name;
-}
-
 
 typedef struct {
 	uint32_t* ipv4;
@@ -377,6 +354,8 @@ bool IsLocalIpv6(const void* ip6_bytes)
 }
 
 
+
+#ifdef __CYGWIN__
 static DWORD winapp_process_for_conn_tcp4(uint8_t l3proto, uint8_t l4proto, DWORD src_addr, DWORD dst_addr, uint16_t src_port, uint16_t dst_port)
 {
 	PMIB_TCPTABLE2 TcpTable = NULL;
@@ -586,6 +565,47 @@ static DWORD winapp_process_for_conn_udp6(uint8_t l3proto, uint8_t l4proto, cons
 	return Pid;
 }
 
+static char *process_name_for_pid(UINT32 pid)
+{
+	SYSTEM_PROCESS_ID_INFORMATION info;
+	WCHAR stack_buf[512];
+	LPWSTR dyn_buf = NULL;
+	LPWSTR buf = stack_buf;
+	NTSTATUS status;
+	char *name = NULL;
+
+	if (!pid) return NULL;
+
+	memset(&info, 0, sizeof(info));
+	info.ProcessId = (HANDLE)(ULONG_PTR)pid;
+	info.ImageName.Length = 0;
+	info.ImageName.MaximumLength = sizeof(stack_buf) - sizeof(WCHAR);
+	info.ImageName.Buffer = stack_buf;
+
+	status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
+	if (status == STATUS_INFO_LENGTH_MISMATCH && info.ImageName.MaximumLength)
+	{
+		size_t alloc_bytes = (size_t)info.ImageName.MaximumLength + sizeof(WCHAR);
+		dyn_buf = malloc(alloc_bytes);
+		if (!dyn_buf) return NULL;
+		buf = dyn_buf;
+		info.ImageName.Length = 0;
+		info.ImageName.Buffer = dyn_buf;
+		status = NtQuerySystemInformation(SystemProcessIdInformation, &info, sizeof(info), NULL);
+	}
+	if (NT_SUCCESS(status) && info.ImageName.Buffer == buf &&
+		info.ImageName.Length > 0 && info.ImageName.Length <= info.ImageName.MaximumLength &&
+		(info.ImageName.Length % sizeof(WCHAR)) == 0)
+	{
+		buf[info.ImageName.Length / sizeof(WCHAR)] = 0;
+		name = process_name_from_wide(buf);
+	}
+	free(dyn_buf);
+	return name;
+}
+
+
+
 // network byte order !
 char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
 {
@@ -624,6 +644,20 @@ void winapp_cleanup(void)
 	ClearLocalIpCache();
 }
 
+#else
+
+char *winapp_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
+{
+	// not implemented
+	return NULL;
+}
+void winapp_cleanup(void)
+{
+	// not implemented
+}
+
+
+#endif
 
 
 #endif
