@@ -2935,7 +2935,7 @@ int main(int argc, char **argv)
 				}
 				LIST_FOREACH(entry, &list, next)
 				{
-					applist = applist_search(params.applists, entry->str);
+					applist = applist_search(&params.applists, entry->str);
 					if (!applist)
 					{
 						DLOG_ERR("non-existent app list '%s'\n", entry->str);
@@ -3249,7 +3249,7 @@ fmark_err:
 #endif
 #if HAS_APPLIST == 1
 		case IDX_APPLIST:
-			if (!applist_add(&params.applists, optarg))
+			if (!applist_add_spec(&params.applists, optarg))
 			{
 				DLOG_ERR("bad --applist value: %s\n", optarg);
 				exit_clean(1);

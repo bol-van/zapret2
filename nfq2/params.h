@@ -205,7 +205,7 @@ struct params_s
 #endif
 
 #if HAS_APPLIST == 1
-	struct applist *applists;
+	struct applist_head applists;
 	bool applist_present;
 #endif
 

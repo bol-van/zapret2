@@ -645,6 +645,9 @@ void init_params(struct params_s *params)
 
 	params->reasm_payload_disable = params->payload_disable = 1ULL<<L7P_NONE;
 
+#if HAS_APPLIST == 1
+	LIST_INIT(&params->applists);
+#endif
 #ifdef __CYGWIN__
 	LIST_INIT(&params->ssid_filter);
 	LIST_INIT(&params->nlm_filter);

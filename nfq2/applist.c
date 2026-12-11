@@ -38,27 +38,27 @@ static void ut_oom_recover(void *item)
 
 #define APP_PATH_MAX 1024
 
-static struct appfilter *appfilter_entry_alloc(const applist *applist)
+static struct appfilter *appfilter_entry_alloc(const struct applist *applist)
 {
 	struct appfilter *entry = malloc(sizeof(struct appfilter));
 	if (entry) entry->applist = applist;
 	return entry;
 }
-static struct appfilter *appfilter_search(struct appfilter_head *head, const applist *applist)
+static struct appfilter *appfilter_search(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry;
 	if (applist)
 		LIST_FOREACH(entry, head, next)
-		if (entry->applist == applist) return entry;
+			if (entry->applist == applist) return entry;
 	return NULL;
 }
-struct appfilter *appfilter_add(struct appfilter_head *head, const applist *applist)
+struct appfilter *appfilter_add(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry = appfilter_entry_alloc(applist);
 	if (entry) LIST_INSERT_HEAD(head, entry, next);
 	return entry;
 }
-struct appfilter *appfilter_add_checked(struct appfilter_head *head, const applist *applist)
+struct appfilter *appfilter_add_checked(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry = appfilter_search(head, applist);
 	return entry ? entry : appfilter_add(head, applist);
@@ -84,25 +84,59 @@ void appfilter_destroy(struct appfilter_head *head)
 }
 
 
-void applist_destroy(struct applist **applists)
+static void applist_entry_destroy(struct applist *entry)
 {
-	struct applist *elem, *tmp;
-	HASH_ITER(hh, *applists, elem, tmp)
+	strpool_destroy(&entry->items);
+	free(entry->str);
+	free(entry);
+}
+void applist_destroy(struct applist_head *head)
+{
+	struct applist *entry;
+	while ((entry = LIST_FIRST(head)))
 	{
-		strpool_destroy(&elem->items);
-		free(elem->str);
-		HASH_DEL(*applists, elem);
-		free(elem);
+		LIST_REMOVE(entry, next);
+		applist_entry_destroy(entry);
 	}
 }
-struct applist *applist_search(struct applist *applists, const char *name)
+struct applist *applist_search(struct applist_head *head, const char *name)
 {
-	struct applist *list;
-
-	if (!name) return false;
-	HASH_FIND_STR(applists, name, list);
-	return list;
+	struct applist *entry;
+	if (name)
+		LIST_FOREACH(entry, head, next)
+			if (!strcmp(entry->str, name))
+				return entry;
+	return NULL;
 }
+static struct applist *applist_entry_alloc(const char *name)
+{
+	struct applist *entry = malloc(sizeof(struct applist));
+	if (!entry) return NULL;
+	if (name)
+	{
+		if (!(entry->str = strdup(name)))
+		{
+			free(entry);
+			return NULL;
+		}
+		entry->items = NULL;
+	}
+	else
+		entry->str = NULL;
+	return entry;
+}
+static struct applist *applist_add_unchecked(struct applist_head *head, const char *name)
+{
+	struct applist *entry = applist_entry_alloc(name);;
+	if (entry) LIST_INSERT_HEAD(head, entry, next);
+	return entry;
+}
+static struct applist *applist_add_checked(struct applist_head *head, const char *name)
+{
+	struct applist *entry = applist_search(head, name);
+	return entry ? entry : applist_add_unchecked(head, name);
+}
+
 
 
 #ifdef __CYGWIN__
@@ -160,22 +194,13 @@ static bool applist_add_process(struct applist *list, const char *input)
 
 static bool applist_add_process(struct applist *list, const char *input)
 {
+	// not implemented
 	return strpool_add_checked(&list->items, input);
 }
 
 
 #endif
 
-
-static struct applist *applist_add_checked(struct applist **applists, const char *name)
-{
-	struct applist *list;
-	HASH_FIND_STR(*applists, name, list);
-	if (list) return list;
-	ADD_STR_POOL(struct applist, applists, name, strlen(name));
-	elem->items = NULL;
-	return elem;
-}
 
 static bool applist_load_file(struct applist *list, const char *filename)
 {
@@ -218,12 +243,13 @@ static bool applist_load_file(struct applist *list, const char *filename)
 	return ok;
 }
 
-bool applist_add(struct applist **applists, const char *name)
+bool applist_add_spec(struct applist_head *head, const char *spec)
 {
 	char *copy, *sep, *p;
 	struct applist *list;
 	bool ok = true;
-	if (!name || !(copy = strdup(name))) return false;
+
+	if (!spec || !(copy = strdup(spec))) return false;
 	sep = strchr(copy, ':');
 	if (!sep || sep == copy || !sep[1])
 	{
@@ -232,7 +258,7 @@ bool applist_add(struct applist **applists, const char *name)
 	}
 	*sep++ = 0;
 	trim(copy);
-	if (!(list = applist_add_checked(applists, copy)))
+	if (!(list = applist_add_checked(head, copy)))
 	{
 		free(copy);
 		return false;

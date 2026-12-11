@@ -10,23 +10,25 @@
 
 #include "pools.h"
 
-typedef struct applist
+struct applist
 {
 	char *str;
 	struct str_pool *items;
-	UT_hash_handle hh;
-} applist;
-struct applist *applist_search(struct applist *applists, const char *name);
-void applist_destroy(struct applist **applists);
-bool applist_add(struct applist **applists, const char *name);
+	LIST_ENTRY(applist) next;
+};
+LIST_HEAD(applist_head, applist);
+struct applist *applist_search(struct applist_head *head, const char *name);
+void applist_destroy(struct applist_head *head);
+bool applist_add_spec(struct applist_head *head, const char *spec);
 
-typedef struct appfilter {
-	const applist *applist;
+struct appfilter
+{
+	const struct applist *applist;
 	LIST_ENTRY(appfilter) next;
-} appfilter;
+};
 LIST_HEAD(appfilter_head, appfilter);
-struct appfilter *appfilter_add(struct appfilter_head *head, const applist *applist);
-struct appfilter *appfilter_add_checked(struct appfilter_head *head, const applist *applist);
+struct appfilter *appfilter_add(struct appfilter_head *head, const struct applist *applist);
+struct appfilter *appfilter_add_checked(struct appfilter_head *head, const struct applist *applist);
 bool appfilter_copy(struct appfilter_head *to, const struct appfilter_head *from);
 void appfilter_destroy(struct appfilter_head *head);
 
