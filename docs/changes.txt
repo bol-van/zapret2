@@ -384,6 +384,7 @@ v0.9.4.3
 * nfqws2, zapret-lib: support -# prefix
 * nfqws2: clear lua state and lua instance cutoff table if both directions in lua cutoff
 * zapret-antidpi: wssize_fixer
+* zapret-auto: treat http reply with no redirect or not DPI redirect as success
 * builder_linux: parallel build of deps
 * builder_linux: DYNAMIC=1 - build with dynamic musl
 * builder_linux: LUAEXPORT=1 - export lua functions in DYNAMIC mode

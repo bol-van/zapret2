@@ -4530,8 +4530,12 @@ function standard_success_detector(desync, crec)
 - arg: maxseq - the outgoing relative sequence threshold for marking a success. Default is 32768. Purpose: Sufficient data has been sent without the stream stalling due to blocking.
 - arg: inseq - the incoming relative sequence threshold for marking a success. Default is 4096. Purpose: The peer has sent enough data to ensure it is not a DPI-generated response.
 - arg: udp_out, udp_in - more than `udp_in` UDP packets received, provided that `udp_out` > 0. Purpose: The peer has sent enough data to ensure it is not a DPI-generated response.
+- arg: no_http_redirect - do not analyze HTTP replies
 
 Standard success detector.
+
+Valid HTTP reply without redirect code (302,307) or without a DPI redirect location is considered succcess.
+DPI-based HTTP redirects are defined the same way as in [autohostlists](#autohostlist-failure-detector).
 
 ### standard_failure_detector
 
