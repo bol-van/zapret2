@@ -813,7 +813,12 @@ static bool ipcache_get_hostname(const struct in_addr *a4, const struct in6_addr
 			ntopa46(a4, a6, s, sizeof(s));
 			DLOG("got cached hostname for %s : %s (is_ip=%u)\n", s, ipc->hostname, ipc->hostname_is_ip);
 		}
-		snprintf(hostname, hostname_buf_len, "%s", ipc->hostname);
+		if (hostname_buf_len)
+		{
+			size_t l = strnlen(ipc->hostname, hostname_buf_len - 1);
+			memcpy(hostname, ipc->hostname, l);
+			hostname[l] = 0;
+		}
 		if (hostname_is_ip) *hostname_is_ip = ipc->hostname_is_ip;
 	}
 	else

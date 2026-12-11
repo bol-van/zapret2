@@ -51,14 +51,24 @@ struct rawpacket *rawpacket_queue(
 	rp->dst = *dst;
 	rp->fwmark_orig = fwmark_orig;
 	rp->fwmark = fwmark;
+
 	if (ifin)
-		snprintf(rp->ifin,sizeof(rp->ifin),"%s",ifin);
+	{
+		size_t l = strnlen(ifin, sizeof(rp->ifin) - 1);
+		memcpy(rp->ifin, ifin, l);
+		rp->ifin[l] = 0;
+	}
 	else
 		*rp->ifin = 0;
 	if (ifout)
-		snprintf(rp->ifout,sizeof(rp->ifout),"%s",ifout);
+	{
+		size_t l = strnlen(ifout, sizeof(rp->ifout) - 1);
+		memcpy(rp->ifout, ifout, l);
+		rp->ifout[l] = 0;
+	}
 	else
 		*rp->ifout = 0;
+
 	memcpy(rp->packet,data,len);
 	rp->len=len;
 	rp->len_payload=len_payload;
