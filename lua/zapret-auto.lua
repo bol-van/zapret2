@@ -147,7 +147,7 @@ local function check_http_reply(desync)
 		if desync.http_reply_check==nil then
 			local hdis = http_dissect_reply(desync.dis.payload)
 			if hdis then
-				desync.http_reply_check = {code = hdis.code, is_dpi_redirect = false}
+				desync.http_reply_check = {code = hdis.code, dpi_redirect = false}
 				if hdis.code==302 or hdis.code==307 then
 					local idx_loc = array_field_search(hdis.headers, "header_low", "location")
 					if idx_loc then

@@ -769,7 +769,7 @@ function multidisorder_legacy(ctx, desync)
 				if seqovl then
 					if b_debug then DLOG("multidisorder_legacy: resolved seqovl pos: "..(seqovl-1)) end
 					seqovl = pos_normalize(seqovl, range_low, range_hi)
-					if b_debug then 
+					if b_debug then
 						if seqovl then
 							DLOG("multidisorder_legacy: normalized seqovl pos: "..(seqovl-1))
 						else
