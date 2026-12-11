@@ -276,6 +276,11 @@ uint16_t saport(const struct sockaddr *sa)
 		sa->sa_family == AF_INET6 ? ((struct sockaddr_in6*)sa)->sin6_port : 0);
 }
 
+bool ipv6_addr_is_zero(const struct in6_addr *a)
+{
+	return !a->s6_addr32[0] && !a->s6_addr32[1] && !a->s6_addr32[2] && !a->s6_addr32[3];
+}
+
 bool sa_has_addr(const struct sockaddr *sa)
 {
 	switch (sa->sa_family)
@@ -283,7 +288,7 @@ bool sa_has_addr(const struct sockaddr *sa)
 	case AF_INET:
 		return ((struct sockaddr_in*)sa)->sin_addr.s_addr != INADDR_ANY;
 	case AF_INET6:
-		return memcmp(((struct sockaddr_in6*)sa)->sin6_addr.s6_addr, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16);
+		return !ipv6_addr_is_zero(&((struct sockaddr_in6*)sa)->sin6_addr);
 	default:
 		return false;
 	}
@@ -295,10 +300,6 @@ bool seq_within(uint32_t s, uint32_t s1, uint32_t s2)
 	return (s2 >= s1 && s >= s1 && s <= s2) || (s2 < s1 && (s <= s2 || s >= s1));
 }
 
-bool ipv6_addr_is_zero(const struct in6_addr *a)
-{
-	return !memcmp(a, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16);
-}
 
 
 uint16_t pntoh16(const uint8_t *p)
