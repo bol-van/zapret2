@@ -131,7 +131,7 @@ static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
 	if (params.applist_present) // do not waste cpu if not
 	{
 		// result is malloced
-		t->process_name = winapp_process_for_conn(conn->l3proto, conn->l4proto, (const void *)&conn->src, (const void *)&conn->dst, htons(conn->sport), htons(conn->dport));
+		t->process_name = app_process_for_conn(conn->l3proto, conn->l4proto, (const void *)&conn->src, (const void *)&conn->dst, htons(conn->sport), htons(conn->dport));
 	}
 #endif
 }

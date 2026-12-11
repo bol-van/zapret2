@@ -79,7 +79,7 @@ struct desync_profile
 	uint32_t filter_mark,filter_mark_mask;
 #endif
 #if HAS_APPLIST == 1
-	struct winapp_appfilter_head filter_applist;
+	struct appfilter_head filter_applist;
 	bool filter_applist_neg;
 #endif
 
@@ -205,7 +205,7 @@ struct params_s
 #endif
 
 #if HAS_APPLIST == 1
-	struct winapp_applist *applists;
+	struct applist *applists;
 	bool applist_present;
 #endif
 

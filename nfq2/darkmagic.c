@@ -1614,7 +1614,7 @@ void rawsend_cleanup(void)
 		ovl_event=NULL;
 	}
 #if defined(__CYGWIN__) && HAS_APPLIST == 1
-	winapp_cleanup();
+	app_cleanup();
 #endif
 }
 bool windivert_init(const char *filter, INT16 prio)

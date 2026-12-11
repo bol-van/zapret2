@@ -396,7 +396,7 @@ static void dp_clear_dynamic(struct desync_profile *dp)
 	ipp_filters_destroy(&dp->ipf);
 	funclist_destroy(&dp->lua_desync);
 #if HAS_APPLIST == 1
-	winapp_appfilter_destroy(&dp->filter_applist);
+	appfilter_destroy(&dp->filter_applist);
 #endif
 #if HAS_FILTER_SSID == 1
 	strlist_destroy(&dp->filter_ssid);
@@ -498,7 +498,7 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 	}
 	if (
 #if HAS_APPLIST == 1
-		!winapp_appfilter_copy(&to->filter_applist, &from->filter_applist) ||
+		!appfilter_copy(&to->filter_applist, &from->filter_applist) ||
 #endif
 #if HAS_FILTER_SSID == 1
 		!strlist_copy(&to->filter_ssid, &from->filter_ssid) ||
@@ -606,7 +606,7 @@ void cleanup_params(struct params_s *params)
 	TimerPoolDestroy(&params->timers);
 
 #if HAS_APPLIST == 1
-	winapp_applists_destroy(&params->applists);
+	applist_destroy(&params->applists);
 #endif
 
 #ifdef __CYGWIN__

@@ -2924,7 +2924,7 @@ int main(int argc, char **argv)
 			{
 				struct str_list_head list;
 				struct str_list *entry;
-				struct winapp_applist *applist;
+				struct applist *applist;
 
 				LIST_INIT(&list);
 				if (!parse_strlist(optarg, &list))
@@ -2935,14 +2935,14 @@ int main(int argc, char **argv)
 				}
 				LIST_FOREACH(entry, &list, next)
 				{
-					applist = winapp_applist_search(params.applists, entry->str);
+					applist = applist_search(params.applists, entry->str);
 					if (!applist)
 					{
 						DLOG_ERR("non-existent app list '%s'\n", entry->str);
 						strlist_destroy(&list);
 						exit_clean(1);
 					}
-					if (!winapp_appfilter_add_checked(&dp->filter_applist, applist))
+					if (!appfilter_add_checked(&dp->filter_applist, applist))
 					{
 						DLOG_ERR("could not add list '%s' to filter\n", entry->str);
 						strlist_destroy(&list);
@@ -3249,7 +3249,7 @@ fmark_err:
 #endif
 #if HAS_APPLIST == 1
 		case IDX_APPLIST:
-			if (!winapp_applist_add(&params.applists, optarg))
+			if (!applist_add(&params.applists, optarg))
 			{
 				DLOG_ERR("bad --applist value: %s\n", optarg);
 				exit_clean(1);

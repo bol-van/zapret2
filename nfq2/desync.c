@@ -274,7 +274,7 @@ static bool dp_match(
 	if (!LIST_EMPTY(&dp->filter_applist))
 	{
 		// full list check. process_name=NULL already checked
-		struct winapp_appfilter *item;
+		struct appfilter *item;
 		bool in_list = false;
 		// walk all links to applists in the filter
 		LIST_FOREACH(item, &dp->filter_applist, next)
