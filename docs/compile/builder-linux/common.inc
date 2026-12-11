@@ -85,6 +85,7 @@ buildenv()
 	export AR=$TARGET-ar
 	export NM=$TARGET-nm
 	export STRIP=$TARGET-strip
+	export RANLIB=$TARGET-ranlib
 	export STAGING_DIR="$EXEDIR/staging/$TARGET"
 	[ -d "$STAGING_DIR" ] || {
 		mkdir -p "$STAGING_DIR"
