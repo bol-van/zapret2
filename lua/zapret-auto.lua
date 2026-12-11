@@ -27,6 +27,10 @@ end
 -- arg: key - a string - table name inside autostate table. to allow multiple orchestrator instances to use single host storage
 -- arg: hostkey - hostkey generator function name
 function automate_host_record(desync)
+	local function automate_state_key(desync)
+		return (desync.arg.key and #desync.arg.key>0) and desync.arg.key or desync.func_instance
+	end
+
 	local hostkey, hkf, askey
 
 	if desync.arg.hostkey then
@@ -43,7 +47,7 @@ function automate_host_record(desync)
 		return nil
 	end
 
-	askey = (desync.arg.key and #desync.arg.key>0) and desync.arg.key or desync.func_instance
+	askey = automate_state_key(desync)
 	DLOG("automate: host record key 'autostate."..askey.."."..hostkey.."'")
 	if not autostate then
 		autostate = {}
@@ -135,6 +139,28 @@ function standard_detector_defaults(arg)
 	}
 end
 
+
+-- dissect http_reply , save dissect per-packet and detect dpi redirect
+-- return table with fields : code, redirect_location, dpi_redirect . nil if not http reply or hostname is unknown
+local function check_http_reply(desync)
+	if desync.l7payload=="http_reply" and desync.track.hostname then
+		if desync.http_reply_check==nil then
+			local hdis = http_dissect_reply(desync.dis.payload)
+			if hdis then
+				desync.http_reply_check = {code = hdis.code, is_dpi_redirect = false}
+				if hdis.code==302 or hdis.code==307 then
+					local idx_loc = array_field_search(hdis.headers, "header_low", "location")
+					if idx_loc then
+						desync.http_reply_check.redirect_location = hdis.headers[idx_loc].value
+						desync.http_reply_check.dpi_redirect = is_dpi_redirect(desync.track.hostname, hdis.headers[idx_loc].value)
+					end
+				end
+			end
+		end
+		return desync.http_reply_check
+	end
+end
+
 -- standard failure detector
 -- works with tcp and udp
 -- detected failures:
@@ -186,18 +212,15 @@ function standard_failure_detector(desync, crec)
 						DLOG("standard_failure_detector: not counting incoming RST s"..seq.." beyond s"..arg.inseq)
 					end
 				end
-			elseif not arg.no_http_redirect and desync.l7payload=="http_reply" and desync.track.hostname then
-				local hdis = http_dissect_reply(desync.dis.payload)
-				if hdis and (hdis.code==302 or hdis.code==307) then
-					local idx_loc = array_field_search(hdis.headers, "header_low", "location")
-					if idx_loc then
-						trigger = is_dpi_redirect(desync.track.hostname, hdis.headers[idx_loc].value)
-						if b_debug then
-							if trigger then
-								DLOG("standard_failure_detector: http redirect "..hdis.code.." to '"..hdis.headers[idx_loc].value.."'. looks like DPI redirect.")
-							else
-								DLOG("standard_failure_detector: http redirect "..hdis.code.." to '"..hdis.headers[idx_loc].value.."'. NOT a DPI redirect.")
-							end
+			elseif not arg.no_http_redirect then
+				local hreply = check_http_reply(desync)
+				if hreply and hreply.redirect_location then
+					trigger = hreply.dpi_redirect
+					if b_debug then
+						if trigger then
+							DLOG("standard_failure_detector: http redirect "..hreply.code.." to '"..hreply.redirect_location.."'. looks like DPI redirect.")
+						else
+							DLOG("standard_failure_detector: http redirect "..hreply.code.." to '"..hreply.redirect_location.."'. NOT a DPI redirect.")
 						end
 					end
 				end
@@ -244,6 +267,25 @@ function standard_success_detector(desync, crec)
 				DLOG("standard_success_detector: incoming s"..seq.." is beyond s"..arg.inseq..". treating connection as successful")
 				return true
 			end
+			if not arg.no_http_redirect then
+				local hreply = check_http_reply(desync)
+				if hreply then
+					if hreply.redirect_location then
+						if not hreply.dpi_redirect then
+							if b_debug then
+								DLOG("standard_success_detector: http redirect "..hreply.code.." to '"..hreply.redirect_location.."'. NOT a DPI redirect.")
+							end
+							return true
+						end
+					else
+						if b_debug then
+							DLOG("standard_success_detector: http reply code "..hreply.code)
+						end
+						return true
+					end
+				end
+			end
+
 		end
 	elseif desync.dis.udp then
 		if not desync.outgoing then
