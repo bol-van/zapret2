@@ -139,7 +139,7 @@ function http_domcase(ctx, desync)
 			for i = 1, #host do
 				newhost=newhost..((i%2)==0 and string.lower(string.sub(host,i,i)) or string.upper(string.sub(host,i,i)))
 			end
-			DLOG("http_domcase: "..host.." => "..newhost)
+			if b_debug then DLOG("http_domcase: "..host.." => "..newhost) end
 			desync.dis.payload = string.sub(desync.dis.payload, 1, host_range[1]-1)..newhost..string.sub(desync.dis.payload, host_range[2])
 			return VERDICT_MODIFY
 		else
@@ -167,7 +167,7 @@ function http_hostcase(ctx, desync)
 			if hdis then
 				local idx_host = array_field_search(hdis.headers, "header_low", "host")
 				if idx_host then
-					DLOG("http_hostcase: 'Host:' => '"..spell.."'")
+					if b_debug then DLOG("http_hostcase: 'Host:' => '"..spell.."'") end
 					desync.dis.payload = string.sub(desync.dis.payload,1,hdis.headers[idx_host].pos_start-1)..spell..string.sub(desync.dis.payload,hdis.headers[idx_host].pos_header_end+1)
 					return VERDICT_MODIFY
 				else
@@ -236,7 +236,7 @@ function http_unixeol(ctx, desync)
 					desync.dis.payload = http
 					DLOG("http_unixeol: applied")
 					return VERDICT_MODIFY
-				else
+				elseif b_debug then
 					DLOG("http_unixeol: reconstruct differs in size from original: "..#http.."!="..#desync.dis.payload)
 				end
 			else
@@ -476,7 +476,7 @@ function tls_client_hello_clone(ctx, desync)
 			end
 		end
 		if not desync[desync.arg.blob] and desync.arg.fallback then
-			DLOG("tls_client_hello_clone: desync."..desync.arg.blob.."="..desync.arg.fallback)
+			if b_debug then DLOG("tls_client_hello_clone: desync."..desync.arg.blob.."="..desync.arg.fallback) end
 			desync[desync.arg.blob] = blob(desync, desync.arg.fallback)
 		end
 	end
@@ -549,7 +549,7 @@ function fake(ctx, desync)
 				error("fake: 'blob' arg required")
 			end
 			if desync.arg.optional and not blob_exist(desync, desync.arg.blob) then
-				DLOG("fake: blob '"..desync.arg.blob.."' not found. skipped")
+				if b_debug then DLOG("fake: blob '"..desync.arg.blob.."' not found. skipped") end
 				return
 			end
 			local fake_payload = blob(desync, desync.arg.blob)
@@ -582,7 +582,7 @@ function multisplit(ctx, desync)
 	end
 	direction_cutoff_opposite(ctx, desync)
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("multisplit: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("multisplit: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -605,7 +605,7 @@ function multisplit(ctx, desync)
 						local pat="\x00"
 						if desync.arg.seqovl_pattern then
 							if desync.arg.optional and not blob_exist(desync, desync.arg.seqovl_pattern) then
-								DLOG("multisplit: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern")
+								if b_debug then DLOG("multisplit: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern") end
 							else
 								pat = blob(desync,desync.arg.seqovl_pattern)
 							end
@@ -657,13 +657,13 @@ function multidisorder_send(desync, data, seqovl, pos)
 		local ovl=0
 		if i==1 and seqovl and seqovl>0 then
 			if seqovl>=pos[1] then
-				DLOG("multidisorder: seqovl cancelled because seqovl "..(seqovl-1).." is not less than the first split pos "..(pos[1]-1))
+				if b_debug then DLOG("multidisorder: seqovl cancelled because seqovl "..(seqovl-1).." is not less than the first split pos "..(pos[1]-1)) end
 			else
 				ovl = seqovl - 1
 				local pat="\x00"
 				if desync.arg.seqovl_pattern then
 					if desync.arg.optional and not blob_exist(desync, desync.arg.seqovl_pattern) then
-						DLOG("multidisorder: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern")
+						if b_debug then DLOG("multidisorder: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern") end
 					else
 						pat = blob(desync,desync.arg.seqovl_pattern)
 					end
@@ -696,7 +696,7 @@ function multidisorder(ctx, desync)
 	end
 	direction_cutoff_opposite(ctx, desync)
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("multidisorder: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("multidisorder: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -712,7 +712,7 @@ function multidisorder(ctx, desync)
 				local seqovl
 				if desync.arg.seqovl then
 					seqovl = resolve_pos(data, desync.l7payload, desync.arg.seqovl)
-					if not seqovl then
+					if not seqovl and b_debug then
 						DLOG("multidisorder: seqovl cancelled because could not resolve marker '"..desync.arg.seqovl.."'")
 					end
 				end
@@ -767,14 +767,16 @@ function multidisorder_legacy(ctx, desync)
 			if desync.arg.seqovl then
 				seqovl = resolve_pos(fulldata, desync.l7payload, desync.arg.seqovl)
 				if seqovl then
-					DLOG("multidisorder_legacy: resolved seqovl pos: "..(seqovl-1))
+					if b_debug then DLOG("multidisorder_legacy: resolved seqovl pos: "..(seqovl-1)) end
 					seqovl = pos_normalize(seqovl, range_low, range_hi)
-					if seqovl then
-						DLOG("multidisorder_legacy: normalized seqovl pos: "..(seqovl-1))
-					else
-						DLOG("multidisorder_legacy: normalized seqovl pos is outside of the reasm piece range")
+					if b_debug then 
+						if seqovl then
+							DLOG("multidisorder_legacy: normalized seqovl pos: "..(seqovl-1))
+						else
+							DLOG("multidisorder_legacy: normalized seqovl pos is outside of the reasm piece range")
+						end
 					end
-				else
+				elseif b_debug then
 					DLOG("multidisorder_legacy: seqovl cancelled because could not resolve marker '"..desync.arg.seqovl.."'")
 				end
 			end
@@ -806,7 +808,7 @@ function hostfakesplit(ctx, desync)
 	end
 	direction_cutoff_opposite(ctx, desync)
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("hostfakesplit: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("hostfakesplit: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -836,12 +838,12 @@ function hostfakesplit(ctx, desync)
 				if desync.arg.midhost then
 					midhost = resolve_pos(data,desync.l7payload,desync.arg.midhost)
 					if midhost then
-						DLOG("hosfakesplit: midhost marker resolved to "..midhost)
+						if b_debug then DLOG("hosfakesplit: midhost marker resolved to "..midhost) end
 						if midhost<=pos[1] or midhost>pos[2] then
 							DLOG("hostfakesplit: midhost is not inside the host range")
 							midhost = nil
 						end
-					else
+					elseif b_debug then
 						DLOG("hostfakesplit: cannot resolve midhost marker '"..desync.arg.midhost.."'")
 					end
 				end
@@ -871,11 +873,11 @@ function hostfakesplit(ctx, desync)
 					if disorder_after_pos then
 						-- pos[2] points to the last letter of the host starting from 1
 						if disorder_after_pos<=(pos[2]+1) then
-							DLOG("hostfakesplit: disorder_after marker '"..(disorder_after_pos-1).."' resolved to pos not after after_host pos "..pos[2])
+							if b_debug then DLOG("hostfakesplit: disorder_after marker '"..(disorder_after_pos-1).."' resolved to pos not after after_host pos "..pos[2]) end
 							disorder_after_pos = nil
 						end
 
-					else
+					elseif b_debug then
 						DLOG("hostfakesplit: could not resolve disorder_after marker '"..desync.arg.disorder_after.."'")
 					end
 				end
@@ -925,7 +927,7 @@ function fakedsplit(ctx, desync)
 	end
 	direction_cutoff_opposite(ctx, desync)
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("fakedsplit: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("fakedsplit: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -962,7 +964,7 @@ function fakedsplit(ctx, desync)
 						pat="\x00"
 						if desync.arg.seqovl_pattern then
 							if desync.arg.optional and not blob_exist(desync, desync.arg.seqovl_pattern) then
-								DLOG("fakedsplit: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern")
+								if b_debug then DLOG("fakedsplit: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern") end
 							else
 								pat = blob(desync,desync.arg.seqovl_pattern)
 							end
@@ -999,7 +1001,7 @@ function fakedsplit(ctx, desync)
 					replay_drop_set(desync)
 					return desync.arg.nodrop and VERDICT_PASS or VERDICT_DROP
 				end
-			else
+			elseif b_debug then
 				DLOG("fakedsplit: cannot resolve pos '"..spos.."'")
 			end
 		else
@@ -1030,7 +1032,7 @@ function fakeddisorder(ctx, desync)
 	end
 	direction_cutoff_opposite(ctx, desync)
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("fakeddisorder: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("fakeddisorder: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -1066,13 +1068,13 @@ function fakeddisorder(ctx, desync)
 						if seqovl then
 							seqovl = seqovl - 1
 							if seqovl>=(pos-1) then
-								DLOG("fakeddisorder: seqovl cancelled because seqovl "..seqovl.." is not less than the split pos "..(pos-1))
+								if b_debug then DLOG("fakeddisorder: seqovl cancelled because seqovl "..seqovl.." is not less than the split pos "..(pos-1)) end
 								seqovl = 0
 							else
 								local pat="\x00"
 								if desync.arg.seqovl_pattern then
 									if desync.arg.optional and not blob_exist(desync, desync.arg.seqovl_pattern) then
-										DLOG("fakeddisorder: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern")
+										if b_debug then DLOG("fakeddisorder: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern") end
 									else
 										pat = blob(desync,desync.arg.seqovl_pattern)
 									end
@@ -1080,7 +1082,7 @@ function fakeddisorder(ctx, desync)
 								part = pattern(pat,1,seqovl)..part
 							end
 						else
-							DLOG("fakeddisorder: seqovl cancelled because could not resolve marker '"..desync.arg.seqovl.."'")
+							if b_debug then DLOG("fakeddisorder: seqovl cancelled because could not resolve marker '"..desync.arg.seqovl.."'") end
 							seqovl = 0
 						end
 					end
@@ -1114,7 +1116,7 @@ function fakeddisorder(ctx, desync)
 					replay_drop_set(desync)
 					return desync.arg.nodrop and VERDICT_PASS or VERDICT_DROP
 				end
-			else
+			elseif b_debug then
 				DLOG("fakeddisorder: cannot resolve pos '"..spos.."'")
 			end
 		else
@@ -1145,7 +1147,7 @@ function tcpseg(ctx, desync)
 		error("tcpseg: no pos specified")
 	end
 	if desync.arg.optional and desync.arg.blob and not blob_exist(desync, desync.arg.blob) then
-		DLOG("tcpseg: blob '"..desync.arg.blob.."' not found. skipped")
+		if b_debug then DLOG("tcpseg: blob '"..desync.arg.blob.."' not found. skipped") end
 		return
 	end
 	local data = blob_or_def(desync, desync.arg.blob) or desync.reasm_data or desync.dis.payload
@@ -1164,7 +1166,7 @@ function tcpseg(ctx, desync)
 					local pat="\x00"
 					if desync.arg.seqovl_pattern then
 						if desync.arg.optional and not blob_exist(desync, desync.arg.seqovl_pattern) then
-							DLOG("tcpseg: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern")
+							if b_debug then DLOG("tcpseg: blob '"..desync.arg.seqovl_pattern.."' not found. using zero pattern") end
 						else
 							pat = blob(desync,desync.arg.seqovl_pattern)
 						end
@@ -1209,7 +1211,7 @@ function oob(ctx, desync)
 		local pos = pos_get(desync, 's', false)
 		if pos<=1 then
 			local dseq = u32add(desync.dis.tcp.th_seq, -1)
-			DLOG("oob: decreasing outgoing seq : "..desync.dis.tcp.th_seq.." => "..dseq)
+			if b_debug then DLOG("oob: decreasing outgoing seq : "..desync.dis.tcp.th_seq.." => "..dseq) end
 			desync.dis.tcp.th_seq = dseq
 		end
 		if pos==0 then
@@ -1235,14 +1237,14 @@ function oob(ctx, desync)
 				else
 					urp = resolve_pos(data, desync.l7payload, desync.arg.urp)
 					if not urp then
-						DLOG("oob: cannot resolve urp marker '"..desync.arg.urp.."'")
+						if b_debug then DLOG("oob: cannot resolve urp marker '"..desync.arg.urp.."'") end
 						instance_cutoff_shim(ctx, desync)
 						return
 					end
-					DLOG("oob: resolved urp marker to "..urp-1)
+					if b_debug then DLOG("oob: resolved urp marker to "..urp-1) end
 					dis_oob.tcp.th_urp = urp
 				end
-				DLOG("oob: th_urp "..dis_oob.tcp.th_urp)
+				if b_debug then DLOG("oob: th_urp "..dis_oob.tcp.th_urp) end
 				-- one byte OOB payload
 				dis_oob.payload = string.sub(data, 1, urp-1) .. oob .. string.sub(data, urp)
 				dis_oob.tcp.th_flags = bitor(dis_oob.tcp.th_flags, TH_URG)
@@ -1271,12 +1273,12 @@ function oob(ctx, desync)
 		-- reverse pos - outgoing
 		local pos = pos_get(desync, 's', true)
 		if pos>1 then
-			DLOG("oob: unexpected outgoing position "..pos)
+			if b_debug then DLOG("oob: unexpected outgoing position "..pos) end
 			instance_cutoff_shim(ctx, desync)
 			return
 		end
 		local dack = u32add(desync.dis.tcp.th_ack, 1)
-		DLOG("oob: increasing incoming ack : "..desync.dis.tcp.th_ack.." => "..dack)
+		if b_debug then DLOG("oob: increasing incoming ack : "..desync.dis.tcp.th_ack.." => "..dack) end
 		desync.dis.tcp.th_ack = dack
 		return VERDICT_MODIFY
 	end
@@ -1299,23 +1301,23 @@ function udplen(ctx, desync)
 	if direction_check(desync) and payload_check(desync) then
 		local len = #desync.dis.payload
 		if (desync.arg.min and #desync.dis.payload < tonumber(desync.arg.min)) then
-			DLOG("udplen: payload size "..len.." is less than the minimum size "..desync.arg.min)
+			if b_debug then DLOG("udplen: payload size "..len.." is less than the minimum size "..desync.arg.min) end
 		elseif (desync.arg.max and #desync.dis.payload > tonumber(desync.arg.max)) then
-			DLOG("udplen: payload size "..len.." is more than the maximum size "..desync.arg.max)
+			if b_debug then DLOG("udplen: payload size "..len.." is more than the maximum size "..desync.arg.max) end
 		else
 			local inc = desync.arg.increment and tonumber(desync.arg.increment) or 2
 			if inc>0 then
 				local pat = desync.arg.pattern and blob(desync,desync.arg.pattern) or "\x00"
 				local pat_offset = desync.arg.pattern_offset and (tonumber(desync.arg.pattern_offset)+1) or 1
 				desync.dis.payload = desync.dis.payload .. pattern(pat, pat_offset, inc)
-				DLOG("udplen: "..len.." => "..#desync.dis.payload)
+				if b_debug then DLOG("udplen: "..len.." => "..#desync.dis.payload) end
 				return VERDICT_MODIFY
 			elseif inc<0 then
 				if (len+inc)<1 then
 					DLOG("udplen: will not shrink to zero length")
 				else
 					desync.dis.payload = string.sub(desync.dis.payload,1,len+inc)
-					DLOG("udplen: "..len.." => "..#desync.dis.payload)
+					if b_debug then DLOG("udplen: "..len.." => "..#desync.dis.payload) end
 					return VERDICT_MODIFY
 				end
 			end
@@ -1338,7 +1340,7 @@ function dht_dn(ctx, desync)
 		-- remove "d1" from the start not breaking bencode
 		local prefix = "d"..tostring(N)..":"..string.rep("0",N).."1:x"
 		desync.dis.payload = prefix..string.sub(desync.dis.payload,2)
-		DLOG("dht_dn: tampered dht to start with '"..prefix.."' instead of 'd1:'")
+		if b_debug then DLOG("dht_dn: tampered dht to start with '"..prefix.."' instead of 'd1:'") end
 		return VERDICT_MODIFY
 	end
 end

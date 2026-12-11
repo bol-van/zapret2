@@ -99,10 +99,10 @@ function detect_payload_str(ctx, desync)
 	local data = desync.reasm_data or desync.dis.payload
 	local b = data and string.find(data,desync.arg.pattern,1,true)
 	if b then
-		DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.payload then desync.l7payload = desync.arg.payload end
 	else
-		DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.undetected then desync.l7payload = desync.arg.undetected end
 	end
 end
@@ -114,7 +114,7 @@ function instance_cutoff_shim(ctx, desync, dir)
 	if ctx then
 		instance_cutoff(ctx, dir)
 	elseif not desync.track then
-		DLOG("instance_cutoff_shim: cannot cutoff '"..desync.func_instance.."' because conntrack is absent")
+		if b_debug then DLOG("instance_cutoff_shim: cannot cutoff '"..desync.func_instance.."' because conntrack is absent") end
 	else
 		if not desync.track.lua_state.cutoff_shim then
 			desync.track.lua_state.cutoff_shim = {}
@@ -134,7 +134,7 @@ function instance_cutoff_shim(ctx, desync, dir)
 end
 function cutoff_shim_check(desync)
 	if not desync.track then
-		DLOG("cutoff_shim_check: cannot check '"..desync.func_instance.."' cutoff because conntrack is absent")
+		if b_debug then DLOG("cutoff_shim_check: cannot check '"..desync.func_instance.."' cutoff because conntrack is absent") end
 		return false
 	else
 		local b=desync.track.lua_state.cutoff_shim and
@@ -205,16 +205,16 @@ function verdict_aggregate(v1, v2)
 end
 function plan_instance_execute_preapplied(desync, verdict, instance)
 	if cutoff_shim_check(desync) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff") end
 	elseif not payload_match_filter(desync.l7payload, instance.payload_filter) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'") end
 	elseif not pos_check_range(desync, instance.range) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'") end
 	else
 		-- condition is satisfied. here blobs must be referenced
 		apply_arg_prefix(desync)
 		desync.arg.__prefix_applied = nil
-		DLOG("plan_instance_execute: calling '"..desync.func_instance.."'")
+		if b_debug then DLOG("plan_instance_execute: calling '"..desync.func_instance.."'") end
 		verdict = verdict_aggregate(verdict,_G[instance.func](nil, desync))
 	end
 	return verdict
@@ -264,7 +264,7 @@ function replay_execution_plan(desync, max)
 		verdict = plan_instance_execute(desync, verdict, instance)
 		n = n + 1
 	end
-	if max and n>=max then
+	if max and n>=max and b_debug then
 		DLOG("replay_execution_plan: reached max instances limit "..max)
 	end
 	return verdict
@@ -964,7 +964,7 @@ function apply_fooling(desync, dis, fooling_options)
 					desync.track.lua_state.autottl_cache[desync.func_instance].autottl = autottl(desync.track.incoming_ttl,attl)
 					if desync.track.lua_state.autottl_cache[desync.func_instance].autottl then
 						desync.track.lua_state.autottl_cache[desync.func_instance].autottl_found = true
-							DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
+						DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
 					else
 						DLOG("apply_fooling: could not discover autottl")
 					end
@@ -1088,7 +1088,7 @@ function apply_fooling(desync, dis, fooling_options)
 
 	if fooling_options.fool and #fooling_options.fool>0 then
 		if type(_G[fooling_options.fool])=="function" then
-			DLOG("apply_fooling: calling '"..fooling_options.fool.."'")
+			if b_debug then DLOG("apply_fooling: calling '"..fooling_options.fool.."'") end
 			_G[fooling_options.fool](dis, fooling_options)
 		else
 			error("apply_fooling: fool function '"..tostring(fooling_options.fool).."' does not exist")
@@ -1468,7 +1468,7 @@ function wsize_rewrite(dis, arg)
 	local b = false
 	if arg.wsize then
 		local wsize = tonumber(arg.wsize)
-		DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize)
+		if b_debug then DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize) end
 		dis.tcp.th_win = tonumber(arg.wsize)
 		b = true
 	end
@@ -1480,7 +1480,7 @@ function wsize_rewrite(dis, arg)
 			if scale>oldscale then
 				DLOG("wsize_rewrite: not increasing scale factor")
 			elseif scale<oldscale then
-				DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale)
+				if b_debug then DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale) end
 				dis.tcp.options[i].data = bu8(scale)
 				b = true
 			end
@@ -1556,7 +1556,7 @@ function ipfrag2(dis, ipfrag_options)
 		-- C code constructs unfragmented packet then moves everything after ip header according to ip_off and ip_len
 
 		if (pos+l3)>=plen then
-			DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.")
+			if b_debug then DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.") end
 			return nil
 		end
 
@@ -1584,7 +1584,7 @@ function ipfrag2(dis, ipfrag_options)
 
 		l3 = l3_base_len(dis) + l3extra
 		if (pos+l3)>=plen then
-			DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.")
+			if b_debug then DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.") end
 			return nil
 		end
 

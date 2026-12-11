@@ -48,7 +48,7 @@ function automate_host_record(desync)
 	end
 
 	askey = automate_state_key(desync)
-	DLOG("automate: host record key 'autostate."..askey.."."..hostkey.."'")
+	if b_debug then DLOG("automate: host record key 'autostate."..askey.."."..hostkey.."'") end
 	if not autostate then
 		autostate = {}
 	end
@@ -86,7 +86,7 @@ function automate_failure_counter(hrec, crec, fails, maxtime)
 		if not hrec.failure_counter then
 			hrec.failure_counter = 0
 		elseif tnow>(hrec.failure_time_last + maxtime) then
-			DLOG("automate: failure counter reset because last failure was "..(tnow - hrec.failure_time_last).." seconds ago")
+			if b_debug then DLOG("automate: failure counter reset because last failure was "..(tnow - hrec.failure_time_last).." seconds ago") end
 			hrec.failure_counter = 0
 		end
 		hrec.failure_counter = hrec.failure_counter + 1
@@ -185,7 +185,7 @@ function standard_failure_detector(desync, crec)
 			if #desync.dis.payload>0 and arg.retrans and arg.maxseq>0 and seq<=arg.maxseq and (crec.retrans or 0)<arg.retrans then
 				if is_retransmission(desync) then
 					crec.retrans = crec.retrans and (crec.retrans+1) or 1
-					DLOG("standard_failure_detector: retransmission "..crec.retrans.."/"..arg.retrans)
+					if b_debug then DLOG("standard_failure_detector: retransmission "..crec.retrans.."/"..arg.retrans) end
 					trigger = crec.retrans>=arg.retrans
 					if trigger and arg.reset then
 						local dis = deepcopy(desync.dis)
@@ -197,7 +197,7 @@ function standard_failure_detector(desync, crec)
 						if dis.ip6 then
 							dis.ip6.ip6_flow = (desync.track and desync.track.pos.reverse.ip6_flow) and desync.track.pos.reverse.ip6_flow or 0x60000000;
 						end
-						DLOG("standard_failure_detector: sending RST to retransmitter")
+						if b_debug then DLOG("standard_failure_detector: sending RST to retransmitter") end
 						rawsend_dissect(dis, {ifout = desync.ifin})
 					end
 				end
@@ -232,10 +232,8 @@ function standard_failure_detector(desync, crec)
 				local pos_out = pos_get(desync,'n',false)
 				local pos_in = pos_get(desync,'n',true)
 				trigger = pos_out>=arg.udp_out and pos_in<=arg.udp_in
-				if trigger then
-					if b_debug then
-						DLOG("standard_failure_detector: arg.udp_out "..pos_out..">="..arg.udp_out.." arg.udp_in "..pos_in.."<="..arg.udp_in)
-					end
+				if trigger and b_debug then
+					DLOG("standard_failure_detector: arg.udp_out "..pos_out..">="..arg.udp_out.." arg.udp_in "..pos_in.."<="..arg.udp_in)
 				end
 			end
 		end
@@ -259,12 +257,12 @@ function standard_success_detector(desync, crec)
 		local seq = pos_get(desync,'s')
 		if desync.outgoing then
 			if arg.maxseq>0 and seq>arg.maxseq then
-				DLOG("standard_success_detector: outgoing s"..seq.." is beyond s"..arg.maxseq..". treating connection as successful")
+				if b_debug then DLOG("standard_success_detector: outgoing s"..seq.." is beyond s"..arg.maxseq..". treating connection as successful") end
 				return true
 			end
 		else
 			if arg.inseq>0 and seq>arg.inseq then
-				DLOG("standard_success_detector: incoming s"..seq.." is beyond s"..arg.inseq..". treating connection as successful")
+				if b_debug then DLOG("standard_success_detector: incoming s"..seq.." is beyond s"..arg.inseq..". treating connection as successful") end
 				return true
 			end
 			if not arg.no_http_redirect then
@@ -272,15 +270,11 @@ function standard_success_detector(desync, crec)
 				if hreply then
 					if hreply.redirect_location then
 						if not hreply.dpi_redirect then
-							if b_debug then
-								DLOG("standard_success_detector: http redirect "..hreply.code.." to '"..hreply.redirect_location.."'. NOT a DPI redirect.")
-							end
+							if b_debug then	DLOG("standard_success_detector: http redirect "..hreply.code.." to '"..hreply.redirect_location.."'. NOT a DPI redirect.") end
 							return true
 						end
 					else
-						if b_debug then
-							DLOG("standard_success_detector: http reply code "..hreply.code)
-						end
+						if b_debug then	DLOG("standard_success_detector: http reply code "..hreply.code) end
 						return true
 					end
 				end
@@ -291,9 +285,7 @@ function standard_success_detector(desync, crec)
 		if not desync.outgoing then
 			local pos = pos_get(desync,'n')
 			if arg.udp_out>0 and pos>arg.udp_in then
-				if b_debug then
-					DLOG("standard_success_detector: arg.udp_in "..pos..">"..arg.udp_in)
-				end
+				if b_debug then	DLOG("standard_success_detector: arg.udp_in "..pos..">"..arg.udp_in) end
 				return true
 			end
 		end
@@ -415,14 +407,14 @@ function circular(ctx, desync)
 		local crec = automate_conn_record(desync)
 		if automate_failure_check(desync, hrec, crec) then
 			hrec.nstrategy = (hrec.nstrategy % hrec.ctstrategy) + 1
-			DLOG("circular: rotate strategy to "..hrec.nstrategy)
+			if b_debug then DLOG("circular: rotate strategy to "..hrec.nstrategy) end
 			if hrec.nstrategy == hrec.final then
-				DLOG("circular: final strategy "..hrec.final.." reached. will rotate no more.")
+				if b_debug then DLOG("circular: final strategy "..hrec.final.." reached. will rotate no more.") end
 			end
 		end
 	end
 
-	DLOG("circular: current strategy "..hrec.nstrategy)
+	if b_debug then DLOG("circular: current strategy "..hrec.nstrategy) end
 	while true do
 		local instance = plan_instance_pop(desync)
 		if not instance then break end
@@ -505,7 +497,7 @@ function condition(ctx, desync)
 	else
 		DLOG("condition: false")
 		plan_clear(desync, tonumber(desync.arg.instances))
-		if #desync.plan>0 then
+		if #desync.plan>0 and b_debug then
 			DLOG("condition: executing remaining "..#desync.plan.." instance(s)")
 		end
 	end
@@ -533,14 +525,14 @@ function per_instance_condition(ctx, desync)
 			if logical_xor(_G[instance.arg.cond](desync), instance.arg.cond_neg) then
 				verdict = plan_instance_execute_preapplied(desync, verdict, instance)
 			else
-				DLOG("per_instance_condition: condition not satisfied. skipping '"..instance.func_instance.."'")
+				if b_debug then DLOG("per_instance_condition: condition not satisfied. skipping '"..instance.func_instance.."'") end
 			end
 		else
-			DLOG("per_instance_condition: no 'cond' arg in '"..instance.func_instance.."'. skipping")
+			if b_debug then DLOG("per_instance_condition: no 'cond' arg in '"..instance.func_instance.."'. skipping") end
 		end
 		n = n + 1
 	end
-	if #desync.plan>0 then
+	if #desync.plan>0 and b_debug then
 		DLOG("per_instance_condition: executing remaining "..#desync.plan.." instance(s) unconditionally")
 	end
 	return verdict_aggregate(verdict, replay_execution_plan(desync))
@@ -602,7 +594,7 @@ function repeater(ctx, desync)
 			DLOG("repeater: break by iff")
 			break
 		end
-		DLOG("repeater: "..repinst.." "..r.."/"..repeats)
+		if b_debug then DLOG("repeater: "..repinst.." "..r.."/"..repeats) end
 		-- nested orchestrators can also pop
 		local ct_end = #desync.plan - instances
 		repeat
