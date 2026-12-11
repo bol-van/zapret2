@@ -2032,7 +2032,7 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 	ip6->ip6_dst = *(struct in6_addr*)p;
 	lua_pop(L, 1);
 
-	bool have_plen = false;
+	bool bool have_plen = false;
 	lua_getfield(L,idx,"ip6_plen");
 	switch (lua_type(L,-1))
 	{
@@ -2043,7 +2043,7 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 			have_plen = true;
 			break;
 		default:
-			luaL_error(L,"reconstruct_ip6hdr: ip6_plen wrong type");
+			goto err;
 	}
 	lua_pop(L, 1);
 
