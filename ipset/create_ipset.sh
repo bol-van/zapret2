@@ -131,7 +131,7 @@ nfset_get_script_multi()
 	[ -n "$nonempty" ] && {
 		echo "add element inet $ZAPRET_NFT_TABLE $set {"
 		while [ -n "$1" ]; do
-			zzexist "$1" && zzcat "$1" | sed -nEe "s/^.+$/&,/p"
+			zzexist "$1" && zzcat "$1" | LC_ALL=C sed -n '/[^0-9A-Fa-f:.]/d; /./s/$/,/p'
 			shift
 		done
 		echo "}"
