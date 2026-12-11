@@ -2463,7 +2463,7 @@ bool lua_reconstruct_dissect(lua_State *L, int idx, uint8_t *buf, size_t *len, b
 	idx = lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"frag_off");
-	frag = lua_type(L,-1)==LUA_NUMBER;
+	frag = lua_type(L,-1)==LUA_TNUMBER;
 	lua_pop(L, 1);
 
 	if (!ip6_preserve_next)
