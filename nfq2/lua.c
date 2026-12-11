@@ -2039,7 +2039,7 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 		case LUA_TNIL:
 			break;
 		case LUA_TNUMBER:
-			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)luaL_checkinteger(L,-1));
+			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)lua_tointeger(L,-1));
 			have_plen = true;
 			break;
 		default:
@@ -2463,13 +2463,7 @@ bool lua_reconstruct_dissect(lua_State *L, int idx, uint8_t *buf, size_t *len, b
 	idx = lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"frag_off");
-	if (lua_type(L,-1)!=LUA_TNIL)
-	{
-		luaL_checkinteger(L,-1); // verify type
-		frag = true;
-	}
-	else
-		frag = false;
+	frag = lua_type(L,-1)==LUA_NUMBER;
 	lua_pop(L, 1);
 
 	if (!ip6_preserve_next)
