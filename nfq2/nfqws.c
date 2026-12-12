@@ -13,6 +13,7 @@
 #include "pools.h"
 #include "timer.h"
 #include "lua.h"
+#include "applist.h"
 #include "crypto/aes.h"
 
 #include <stdio.h>
@@ -37,7 +38,6 @@
 
 #ifdef __CYGWIN__
 #include "win.h"
-#include "applist.h"
 #endif
 
 #ifdef USE_SYSTEMD
@@ -1882,9 +1882,6 @@ static void exithelp(void)
 		" --wf-dup-check=0|1\t\t\t\t\t; 1 (default) = do not allow duplicate winws2 instances with the same wf filter\n"
 		" --wf-save=<filename>\t\t\t\t\t; save windivert filter string to a file and exit\n"
 
-		"\nWINDOWS APPLICATION LISTS:\n"
-		" --applist=<name>:<exe_list>|@<filename>\t\t; define a named process executable list\n"
-
 		"\nLOGICAL NETWORK FILTER:\n"
 		" --ssid-filter=ssid1[,ssid2,ssid3,...]\t\t\t; enable winws2 only if any of specified wifi SSIDs connected\n"
 		" --ssid-filter-neg=[0|1]\t\t\t\t; invert SSID filter\n"
@@ -1892,6 +1889,11 @@ static void exithelp(void)
 		" --nlm-filter-neg=[0|1]\t\t\t\t\t; invert NLM filter\n"
 		" --nlm-list[=all]\t\t\t\t\t; list Network List Manager (NLM) networks. connected only or all.\n"
 #endif
+#if HAS_APPLIST == 1
+		"\nAPPLICATION LISTS:\n"
+		" --applist=<name>:<exe_list>|@<filename>\t\t; define a named process executable list\n"
+#endif
+
 		"\nDESYNC ENGINE INIT:\n"
 		" --writable[=<dir_name>]\t\t\t\t; create writable dir for LUA scripts and pass it in WRITABLE env variable (only one dir possible)\n"
 		" --blob=<item_name>:[+ofs]@<filename>|0xHEX\t\t; load blob to LUA var <item_name>\n"

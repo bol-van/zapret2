@@ -271,9 +271,9 @@ static bool dp_match(
 #endif
 
 #if HAS_APPLIST == 1
-	if (!LIST_EMPTY(&dp->filter_applist))
+	if (!LIST_EMPTY(&dp->filter_applist) && match->process_name)
 	{
-		// full list check. process_name=NULL already checked
+		// full list check
 		struct appfilter *item;
 		bool in_list = false;
 		// walk all links to applists in the filter
