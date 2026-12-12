@@ -1891,7 +1891,7 @@ static void exithelp(void)
 #endif
 #if HAS_APPLIST == 1
 		"\nAPPLICATION LISTS:\n"
-		" --applist=<name>:<exe_list>|@<filename>\t\t; define a named process executable list\n"
+		" --applist=<name>:(@<filename>|process1[,process2])\t; define a named process executable list\n"
 #endif
 
 		"\nDESYNC ENGINE INIT:\n"
