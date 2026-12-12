@@ -945,7 +945,6 @@ In the `--applist=name:[@file|process1[,process2]]` argument, you specify the na
 or a comma-separated list of processes. Processes are identified by their EXE filenames, including the extension (e.g., `curl.exe,far.exe,firefox.exe`).
 The names are case-insensitive. For WSL1 processes, no extension is used.
 If the list is loaded from a file, it will not be reloaded automatically when the file changes, nor will it respond to POSIX signals. The only way to update the list is to restart `winws2`.
-Если имя процесса неизвестно, applist фильтр ВСЕГДА выдает отрицательный результат вне зависимости от `--filter-applist-neg`.
 
 Process filters are profile filters. You use the `--filter-applist=name1[,name2]` option to provide a comma-separated list of process names.
 If a process matches any of the names in the list, the result is positive. You can invert this result using the `--filter-applist-neg` option.
@@ -954,7 +953,7 @@ If the process name is unknown, the `applist` filter will ALWAYS yield a negativ
 Multiple `--applist` entries with the same name are permitted and will add processes to a single list. The same applies to `--applist-filter` — the applist names are added to the profile filter.
 This technique also works when importing templates.
 
-Для учета ситуаций "процесс известен" или "процесс неизвестен" существует отдельный независимый профильный фильтр `--filter-app_status=known|unknown'.
+For situations where a process is either "known" or "unknown" there is a separate, independent filter: `--filter-app_status=known|unknown`.
 
 The process name is determined by scanning the `netstat` table to find a match for the endpoint of an established connection or a listening socket.
 This lookup occurs only once - when a `conntrack` entry is created (i.e., upon the arrival of the first packet of a connection); the table is not scanned for every individual packet.
