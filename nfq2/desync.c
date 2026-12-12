@@ -278,11 +278,17 @@ static bool dp_match(
 		bool in_list = false;
 		// walk all links to applists in the filter
 		LIST_FOREACH(item, &dp->filter_applist, next)
+		{
+			DLOG("applist '%s' check for '%s' : ", item->applist->str, match->process_name);
 			if (strpool_search(item->applist->items, match->process_name))
 			{
+				DLOG("positive\n");
 				in_list = true;
 				break;
 			}
+			DLOG("negative\n");
+		}
+		if (dp->filter_applist_neg) DLOG("applist negative match\n");
 		if (in_list == dp->filter_applist_neg) return false;
 	}
 #endif
