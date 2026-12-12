@@ -1919,7 +1919,7 @@ static void exithelp(void)
 #if HAS_APPLIST == 1
 		" --filter-applist=name[,name,...]\t\t\t; per profile process list filter\n"
 		" --filter-applist-neg=[0|1]\t\t\t\t; invert applist filter\n"
-		" --filter-app_status=known|unknown\t\t\t; is process name known ?\n"
+		" --filter-app-status=known|unknown\t\t\t; is process name known ?\n"
 #endif
 #ifdef __linux__
 		" --filter-mark=mark[/mask]\t\t\t\t; filter by fwmark. mark and mask can be decimal or 0xHEX\n"

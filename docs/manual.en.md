@@ -737,7 +737,7 @@ APPLIST:
  --applist=name:(@file|process1[,process2])  ; named process list definition. load from a file (no auto reload) or fixed
  --filter-applist=name1[,name2]              ; profile filter : comma separated list of applist names
  --filter-applist-neg=[0|1]                  ; profile filter : invert applist check result
- --filter-app_status=known|unknown           ; profile filter : is process name known ?
+ --filter-app-status=known|unknown           ; profile filter : is process name known ?
 WINDIVERT:
  --wf-iface=<int>[.<int>]                    ; WinDivert constructor: network interface number
  --wf-l3=ipv4|ipv6                           ; WinDivert constructor: IP version
@@ -953,7 +953,7 @@ If the process name is unknown, the `applist` filter will ALWAYS yield a negativ
 Multiple `--applist` entries with the same name are permitted and will add processes to a single list. The same applies to `--applist-filter` — the applist names are added to the profile filter.
 This technique also works when importing templates.
 
-For situations where a process is either "known" or "unknown" there is a separate, independent filter: `--filter-app_status=known|unknown`.
+For situations where a process is either "known" or "unknown" there is a separate, independent filter: `--filter-app-status=known|unknown`.
 
 The process name is determined by scanning the `netstat` table to find a match for the endpoint of an established connection or a listening socket.
 This lookup occurs only once - when a `conntrack` entry is created (i.e., upon the arrival of the first packet of a connection); the table is not scanned for every individual packet.
