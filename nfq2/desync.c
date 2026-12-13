@@ -1158,8 +1158,6 @@ static uint8_t desync(
 			}
 		}
 
-		ConntrackClearLuaIfCutoff(ctrack);
-
 		if ((verdict & VERDICT_MASK)==VERDICT_MODIFY)
 		{
 			// use same memory buffer to reduce memory copying
