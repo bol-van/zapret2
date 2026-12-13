@@ -964,15 +964,15 @@ function apply_fooling(desync, dis, fooling_options)
 					desync.track.lua_state.autottl_cache[desync.func_instance].autottl = autottl(desync.track.incoming_ttl,attl)
 					if desync.track.lua_state.autottl_cache[desync.func_instance].autottl then
 						desync.track.lua_state.autottl_cache[desync.func_instance].autottl_found = true
-						DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
+						if b_debug then DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl) end
 					else
 						DLOG("apply_fooling: could not discover autottl")
 					end
 				elseif desync.track.lua_state.autottl_cache[desync.func_instance].autottl then
-					DLOG("apply_fooling: using cached autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
+					if b_debug then DLOG("apply_fooling: using cached autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl) end
 				end
 				ttl=desync.track.lua_state.autottl_cache[desync.func_instance].autottl
-			else
+			elseif b_debug then
 				DLOG("apply_fooling: cannot apply autottl because incoming ttl unknown")
 			end
 		end
@@ -1228,13 +1228,13 @@ function rawsend_dissect_ipfrag(dis, options)
 		if fragments then
 			if options.ipfrag.ipfrag_disorder then
 				for i=#fragments,1,-1 do
-					DLOG("sending ip fragment "..i)
+					if b_debug then DLOG("sending ip fragment "..i) end
 					-- C function
 					if not rawsend_dissect(fragments[i], options.rawsend, reconstruct_frag) then return false end
 				end
 			else
 				for i, d in ipairs(fragments) do
-					DLOG("sending ip fragment "..i)
+					if b_debug then DLOG("sending ip fragment "..i) end
 					-- C function
 					if not rawsend_dissect(d, options.rawsend, reconstruct_frag) then return false end
 				end
