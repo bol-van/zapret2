@@ -276,11 +276,6 @@ uint16_t saport(const struct sockaddr *sa)
 		sa->sa_family == AF_INET6 ? ((struct sockaddr_in6*)sa)->sin6_port : 0);
 }
 
-bool ipv6_addr_is_zero(const struct in6_addr *a)
-{
-	return !a->s6_addr32[0] && !a->s6_addr32[1] && !a->s6_addr32[2] && !a->s6_addr32[3];
-}
-
 bool sa_has_addr(const struct sockaddr *sa)
 {
 	switch (sa->sa_family)
@@ -288,7 +283,7 @@ bool sa_has_addr(const struct sockaddr *sa)
 	case AF_INET:
 		return ((struct sockaddr_in*)sa)->sin_addr.s_addr != INADDR_ANY;
 	case AF_INET6:
-		return !ipv6_addr_is_zero(&((struct sockaddr_in6*)sa)->sin6_addr);
+		return !IN6_IS_ADDR_UNSPECIFIED(&((struct sockaddr_in6*)sa)->sin6_addr);
 	default:
 		return false;
 	}
