@@ -382,6 +382,7 @@ v0.9.4.3
 
 * nfqws2: --interpreter mode
 * nfqws2, zapret-lib: support -# prefix
+* winws2: applist filter
 * zapret-antidpi: wssize_fixer
 * zapret-auto: treat http reply with no redirect or not DPI redirect as success
 * builder_linux: parallel build of deps
