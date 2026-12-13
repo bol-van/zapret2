@@ -392,13 +392,15 @@ function wssize_fixer(ctx, desync)
 
 		if st.cutoff then
 			-- fixer
-			local wsize_old = desync.dis.tcp.th_win
-			desync.dis.tcp.th_win = bitlshift(wsize_old, st.scale_delta)
-			if desync.dis.tcp.th_win>0xFFFF then desync.dis.tcp.th_win=0xFFFF end
-			if b_debug then
-				DLOG("wssize_fixer: fix winsize from "..wsize_old.." to "..desync.dis.tcp.th_win.." scale_delta "..st.scale_delta)
+			if desync.dis.tcp.th_win>0 then
+				local wsize_old = desync.dis.tcp.th_win
+				desync.dis.tcp.th_win = bitlshift(wsize_old, st.scale_delta)
+				if desync.dis.tcp.th_win>0xFFFF then desync.dis.tcp.th_win=0xFFFF end
+				if b_debug then
+					DLOG("wssize_fixer: fix winsize from "..wsize_old.." to "..desync.dis.tcp.th_win.." scale_delta "..st.scale_delta)
+				end
+				verdict = VERDICT_MODIFY
 			end
-			verdict = VERDICT_MODIFY
 		else
 			if desync.arg.cutoff and st.cutoff_range==nil then
 				-- precompose parsed cutoff range. false means parse failed. must run once, else error() repeats on every packet
