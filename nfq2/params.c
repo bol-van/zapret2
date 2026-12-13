@@ -360,6 +360,7 @@ bool dp_empty_filter(const struct desync_profile *dp)
 #endif
 #if HAS_APPLIST == 1
 		LIST_EMPTY(&dp->filter_applist) &&
+		dp->filter_app_status==APP_ANY &&
 #endif
 		LIST_EMPTY(&dp->pf_tcp) &&
 		LIST_EMPTY(&dp->pf_udp) &&
@@ -454,8 +455,8 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 	DP_COPY_SIMPLE(filter_l7)
 #if HAS_APPLIST == 1
 	DP_COPY_SIMPLE(filter_applist_neg)
-	if (from->app_status!=APP_ANY)
-		to->app_status = from->app_status;
+	if (from->filter_app_status!=APP_ANY)
+		to->filter_app_status = from->filter_app_status;
 #endif
 #if HAS_FILTER_SSID == 1
 	DP_COPY_SIMPLE(filter_ssid_neg)

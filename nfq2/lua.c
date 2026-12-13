@@ -1742,12 +1742,13 @@ void lua_push_ctrack(lua_State *L, const t_ctrack *ctrack, const t_ctrack_positi
 		lua_pushliteral(L, "pos");
 		lua_createtable(L, 0, 5);
 
-		// orig, reply related to connection logical direction
-		// for tcp orig is client (who connects), reply is server (who listens). 
-		// for orig is the first seen party, reply is another party
 		lua_pushf_number(L, "dt",
 			(lua_Number)tpos->t_last.tv_sec - (lua_Number)ctrack->t_start.tv_sec +
 			(tpos->t_last.tv_nsec - ctrack->t_start.tv_nsec)/1000000000.);
+
+		// orig, reply related to connection logical direction
+		// for tcp orig is client (who connects), reply is server (who listens). 
+		// for orig is the first seen party, reply is another party
 
 		lua_pushliteral(L, "client");
 		lua_newtable(L);

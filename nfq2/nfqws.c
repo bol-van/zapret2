@@ -2963,9 +2963,9 @@ int main(int argc, char **argv)
 			break;
 		case IDX_FILTER_APP_STATUS:
 			if (!strcmp(optarg,"known"))
-				dp->app_status = APP_KNOWN;
+				dp->filter_app_status = APP_KNOWN;
 			else if (!strcmp(optarg,"unknown"))
-				dp->app_status = APP_UNKNOWN;
+				dp->filter_app_status = APP_UNKNOWN;
 			else
 			{
 				DLOG_ERR("invalid app status : %s\n", optarg);
@@ -3378,7 +3378,7 @@ fmark_err:
 		}
 
 #if HAS_APPLIST == 1
-		if (!LIST_EMPTY(&dp->filter_applist) || dp->app_status!=APP_ANY)
+		if (!LIST_EMPTY(&dp->filter_applist) || dp->filter_app_status!=APP_ANY)
 		{
 			params.applist_present = true;
 			if (params.ctrack_disable)

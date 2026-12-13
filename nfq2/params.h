@@ -82,7 +82,7 @@ struct desync_profile
 #if HAS_APPLIST == 1
 	struct appfilter_head filter_applist;
 	bool filter_applist_neg;
-	enum app_known_status app_status;
+	enum app_known_status filter_app_status;
 #endif
 
 	// list of pointers to ipsets

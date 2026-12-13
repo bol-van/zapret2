@@ -240,8 +240,8 @@ static bool dp_match(
 
 #if HAS_APPLIST == 1
 	// fast path pre-check
-	if ((dp->app_status==APP_KNOWN || !LIST_EMPTY(&dp->filter_applist)) && !match->process_name ||
-		dp->app_status==APP_UNKNOWN && match->process_name)
+	if ((dp->filter_app_status==APP_KNOWN || !LIST_EMPTY(&dp->filter_applist)) && !match->process_name ||
+		dp->filter_app_status==APP_UNKNOWN && match->process_name)
 	{
 		return false;
 	}
