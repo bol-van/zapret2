@@ -22,21 +22,6 @@
 
 
 /***
-Abort the program immediately.
-@function abort
-@see abort(3)
-*/
-static int
-Pabort(lua_State *L)
-{
-	checknargs(L, 0);
-	abort();
-	return 0; /* Avoid a compiler warning (or possibly cause one
-		     if the compiler's too clever, sigh). */
-}
-
-
-/***
 Get value of environment variable, or _all_ variables.
 @function getenv
 @string[opt] name if nil, get all
@@ -74,155 +59,6 @@ Pgetenv(lua_State *L)
 		lua_pushstring(L, getenv(optstring(L, 1,
 			"lua_isnoneornil prevents this happening")));
 	return 1;
-}
-
-
-/***
-Grant access to a slave pseudoterminal
-@function grantpt
-@int fd descriptor returned by openpt
-@treturn[1] int `0`, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see grantpt(3)
-@see openpt
-@see ptsname
-@see unlockpt
-*/
-static int
-Pgrantpt(lua_State *L)
-{
-	int fd = checkint(L, 1);
-	checknargs(L, 1);
-	return pushresult(L, grantpt(fd), "grantpt");
-}
-
-
-/***
-Create a unique temporary directory.
-@function mkdtemp
-@string templ pattern that ends in six 'X' characters
-@treturn[1] string path to directory, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see mkdtemp(3)
-*/
-static int
-Pmkdtemp(lua_State *L)
-{
-#if defined LPOSIX_2008_COMPLIANT
-	const char *path = luaL_checkstring(L, 1);
-	size_t path_len = strlen(path) + 1;
-	void *ud;
-	lua_Alloc lalloc;
-	char *tmppath;
-	char *r;
-	checknargs(L, 1);
-	lalloc = lua_getallocf(L, &ud);
-
-	if ((tmppath = lalloc(ud, NULL, 0, path_len)) == NULL)
-		return pusherror(L, "lalloc");
-	strcpy(tmppath, path);
-
-	if ((r = mkdtemp(tmppath)))
-		lua_pushstring(L, tmppath);
-	lalloc(ud, tmppath, path_len, 0);
-	return (r == NULL) ? pusherror(L, path) : 1;
-#else
-	return binding_notimplemented(L, "mkdtemp", "C");
-#endif
-}
-
-
-/***
-Create a unique temporary file.
-@function mkstemp
-@string templ pattern that ends in six 'X' characters
-@treturn[1] int open file descriptor
-@treturn[1] string path to file, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see mkstemp(3)
-@usage
-local stdlib = require "posix.stdlib"
-stdlib.mkstemp 'wooXXXXXX'
-*/
-static int
-Pmkstemp(lua_State *L)
-{
-	const char *path = luaL_checkstring(L, 1);
-	size_t path_len = strlen(path) + 1;
-	void *ud;
-	lua_Alloc lalloc;
-	char *tmppath;
-	int r;
-	checknargs(L, 1);
-	lalloc = lua_getallocf(L, &ud);
-
-	if ((tmppath = lalloc(ud, NULL, 0, path_len)) == NULL)
-		return pusherror(L, "lalloc");
-	strcpy(tmppath, path);
-	r = mkstemp(tmppath);
-
-	if (r != -1)
-	{
-		lua_pushinteger(L, r);
-		lua_pushstring(L, tmppath);
-	}
-
-	lalloc(ud, tmppath, path_len, 0);
-	return (r == -1) ? pusherror(L, path) : 2;
-}
-
-
-/***
-Open a pseudoterminal.
-@function openpt
-@int oflags bitwise OR of zero or more of `O_RDWR` and `O_NOCTTY`
-@return[1] file descriptor of pseudoterminal, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see posix_openpt(3)
-@see grantpt
-@see ptsname
-@see unlockpt
-*/
-static int
-Popenpt(lua_State *L)
-{
-	int flags = checkint(L, 1);
-	checknargs(L, 1);
-	/* The name of the pseudo-device is specified by POSIX */
-	return pushresult(L, open("/dev/ptmx", flags), NULL);
-}
-
-
-/***
-Get the name of a slave pseudo-terminal
-@function ptsname
-@int fd descriptor returned by @{openpt}
-@return[1] path name of the slave terminal device, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see ptsname(3)
-@see grantpt
-@see unlockpt
-*/
-static int
-Pptsname(lua_State *L)
-{
-	int fd = checkint(L, 1);
-	const char* slave;
-	checknargs(L, 1);
-	slave = ptsname(fd);
-	if (!slave)
-		return pusherror(L, "getptsname");
-	return pushstringresult(slave);
 }
 
 
@@ -280,41 +116,11 @@ Psetenv(lua_State *L)
 	}
 }
 
-
-/***
-Unlock a pseudoterminal master/slave pair
-@function unlockpt
-@int fd descriptor returned by openpt
-@treturn[1] int `0`, if successful
-@return[2] nil
-@treturn[2] string error message
-@treturn[2] int errnum
-@see unlockpt(3)
-@see openpt
-@see ptsname
-@see grantpt
-*/
-static int
-Punlockpt(lua_State *L)
-{
-	int fd = checkint(L, 1);
-	checknargs(L, 1);
-	return pushresult(L, unlockpt(fd), "unlockpt");
-}
-
-
 static const luaL_Reg posix_stdlib_fns[] =
 {
-//	LPOSIX_FUNC( Pabort		),
 	LPOSIX_FUNC( Pgetenv		),
-//	LPOSIX_FUNC( Pgrantpt		),
-//	LPOSIX_FUNC( Pmkdtemp		),
-//	LPOSIX_FUNC( Pmkstemp		),
-//	LPOSIX_FUNC( Popenpt		),
-//	LPOSIX_FUNC( Pptsname		),
 	LPOSIX_FUNC( Prealpath		),
 	LPOSIX_FUNC( Psetenv		),
-//	LPOSIX_FUNC( Punlockpt		),
 	{NULL, NULL}
 };
 
