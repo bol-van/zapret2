@@ -18,6 +18,7 @@
 #include "libgen.c"
 #include "signal.c"
 #include "stdlib.c"
+#include "termio.c"
 #include "time.c"
 #include "unistd.c"
 #include "sys/stat.c"
