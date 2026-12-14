@@ -155,7 +155,7 @@ struct params_s
 	char debug_logfile[PATH_MAX];
 	bool debug;
 
-	bool daemon, intercept, no_sandbox;
+	bool daemon, intercept, no_sandbox, no_lua_mods;
 	unsigned int fuzz;
 
 #ifdef __linux__

@@ -69,7 +69,7 @@ static void lua_check_argc_range(lua_State *L, const char *where, int argc_min, 
 
 
 #if LUA_VERSION_NUM < 502
-int lua_absindex(lua_State *L, int idx)
+int _lua_absindex(lua_State *L, int idx)
 {
 	// convert relative index to absolute
 	return idx<0 ? lua_gettop(L) + idx + 1 : idx;
@@ -1801,7 +1801,7 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 	struct str2_list *arg;
 	const char *var, *val;
 
-	idx_desync = lua_absindex(L, idx_desync);
+	idx_desync = _lua_absindex(L, idx_desync);
 
 	lua_pushliteral(L,"arg");
 	lua_newtable(L);
@@ -2005,7 +2005,7 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 	size_t l;
 	if (*len<sizeof(struct ip6_hdr) || lua_type(L,idx)!=LUA_TTABLE) return false;
 
-	idx = lua_absindex(L, idx);
+	idx = _lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"ip6_flow");
 	ip6->ip6_ctlun.ip6_un1.ip6_un1_flow = htonl(lua_type(L,-1)==LUA_TNUMBER ? (uint32_t)lua_tolint(L,-1) : 0x60000000);
@@ -2255,7 +2255,7 @@ bool lua_reconstruct_tcphdr(lua_State *L, int idx, struct tcphdr *tcp, size_t *l
 
 	LUA_STACK_GUARD_ENTER(L)
 
-	idx = lua_absindex(L, idx);
+	idx = _lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"th_sport");
 	if (lua_type(L,-1)!=LUA_TNUMBER) goto err;
@@ -2461,7 +2461,7 @@ bool lua_reconstruct_dissect(lua_State *L, int idx, uint8_t *buf, size_t *len, b
 
 	LUA_STACK_GUARD_ENTER(L)
 
-	idx = lua_absindex(L, idx);
+	idx = _lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"frag_off");
 	frag = lua_type(L,-1)==LUA_TNUMBER;
@@ -4691,6 +4691,75 @@ static void lua_init_mt()
 	lua_desync_ctx_create(params.L);
 }
 
+#if HAS_LUAPOSIX == 1
+int luaopen_posix_dirent(lua_State *L);
+int luaopen_posix_errno(lua_State *L);
+int luaopen_posix_fcntl(lua_State *L);
+int luaopen_posix_glob(lua_State *L);
+int luaopen_posix_libgen(lua_State *L);
+int luaopen_posix_signal(lua_State *L);
+int luaopen_posix_stdlib(lua_State *L);
+int luaopen_posix_time(lua_State *L);
+int luaopen_posix_unistd(lua_State *L);
+int luaopen_posix_sys_wait(lua_State *L);
+int luaopen_posix_sys_stat(lua_State *L);
+
+static void lua_init_static_luaposix(void)
+{
+	static const luaL_Reg static_modules[] = {
+		{ "posix.dirent",	luaopen_posix_dirent },
+		{ "posix.errno",	luaopen_posix_errno },
+		{ "posix.fcntl",	luaopen_posix_fcntl },
+		{ "posix.glob",		luaopen_posix_glob },
+		{ "posix.libgen",	luaopen_posix_libgen },
+		{ "posix.signal",	luaopen_posix_signal },
+		{ "posix.stdlib",	luaopen_posix_stdlib },
+		{ "posix.time",		luaopen_posix_time },
+		{ "posix.unistd",	luaopen_posix_unistd },
+		{ "posix.sys.stat",	luaopen_posix_sys_stat },
+		{ "posix.sys.wait",	luaopen_posix_sys_wait },
+		{ NULL, NULL }
+	};
+
+	const luaL_Reg *mod;
+
+	lua_getglobal(params.L, "package");
+	lua_getfield(params.L, -1, "preload");
+	for (mod = static_modules; mod->name != NULL; mod++)
+	{
+		DLOG("LUA MODULE: %s\n", mod->name);
+		lua_pushcfunction(params.L, mod->func);
+		lua_setfield(params.L, -2, mod->name);
+	}
+	lua_pop(params.L, 2);
+}
+#endif
+#if HAS_LINENOISE == 1
+int luaopen_linenoise(lua_State *L);
+static void lua_init_static_linenoise(void)
+{
+	lua_getglobal(params.L, "package");
+	lua_getfield(params.L, -1, "preload");
+	DLOG("LUA MODULE: linenoise\n");
+	lua_pushcfunction(params.L, luaopen_linenoise);
+	lua_setfield(params.L, -2, "linenoise");
+	lua_pop(params.L, 2);
+}
+#endif
+
+static void lua_init_static_modules(void)
+{
+	// no modules without --interpreter mode
+	if (!params.no_sandbox || params.no_lua_mods) return;
+
+#if HAS_LUAPOSIX == 1
+	lua_init_static_luaposix();
+#endif
+#if HAS_LINENOISE == 1
+	lua_init_static_linenoise();
+#endif
+}
+
 static void lua_interrupt_hook(lua_State *L, lua_Debug *ar)
 {
 	// avoid infinite loops
@@ -4714,6 +4783,7 @@ bool lua_init(void)
 	lua_init_blobs();
 	lua_init_const();
 	lua_init_functions();
+	lua_init_static_modules();
 	lua_init_mt();
 	if (!lua_init_scripts()) goto err;
 	if (!lua_desync_functions_exist()) goto err;

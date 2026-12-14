@@ -58,8 +58,6 @@ bool sa_has_addr(const struct sockaddr *sa);
 
 bool seq_within(uint32_t s, uint32_t s1, uint32_t s2);
 
-bool ipv6_addr_is_zero(const struct in6_addr *a);
-
 uint16_t pntoh16(const uint8_t *p);
 void phton16(uint8_t *p, uint16_t v);
 uint32_t pntoh24(const uint8_t *p);

@@ -50,8 +50,10 @@ void lua_dlog_error(void);
 void lua_do_gc(void);
 
 #if LUA_VERSION_NUM < 502
-int lua_absindex(lua_State *L, int idx);
+int _lua_absindex(lua_State *L, int idx);
 #define lua_rawlen lua_objlen
+#else
+#define _lua_absindex lua_absindex
 #endif
 
 const char *lua_reqlstring(lua_State *L,int idx,size_t *len);

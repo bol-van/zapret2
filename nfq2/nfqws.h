@@ -10,6 +10,13 @@
 #define HAS_APPLIST 1
 #endif
 
+#ifndef HAS_LUAPOSIX
+#define HAS_LUAPOSIX 1
+#endif
+
+#ifndef HAS_LINENOISE
+#define HAS_LINENOISE 1
+#endif
 
 extern volatile sig_atomic_t bQuit;
 int main(int argc, char *argv[]);

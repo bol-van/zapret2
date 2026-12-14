@@ -4,7 +4,7 @@ OPTIMIZE ?= -Oz
 MINSIZE ?= -flto=auto -ffunction-sections -fdata-sections
 STRIPP = -s
 CFLAGS_PIC = -fPIE
-CFLAGS += -std=gnu99  $(OPTIMIZE) $(MINSIZE) $(CFLAGS_PIC) -Wno-address-of-packed-member
+CFLAGS += -std=gnu99  $(OPTIMIZE) $(MINSIZE) $(CFLAGS_PIC) -Wno-address-of-packed-member -Wno-string-plus-int -Wno-compound-token-split-by-macro
 LDFLAGS_PIE = -pie
 LDFLAGS += -flto=auto -Wl,--gc-sections $(LDFLAGS_PIE)
 LIBS = -lz -lm
@@ -13,6 +13,28 @@ SRC_FILES = *.c crypto/*.c
 .if defined(LUAEXPORT) && ${LUAEXPORT} == "1"
 LDFLAGS_LUAEXPORT += -fvisibility=hidden -Wl,--dynamic-list=luaexport.txt
 .endif
+
+
+CFLAGS_MODULES =
+SRC_MODULES =
+.if defined(LUAEXPORT) && $(NO_MODULES) == "1"
+ LUAPOSIX=0
+ LINENOISE=0
+.endif
+
+.if !defined(LUAPOSIX) || $(LUAPOSIX) != "1"
+ CFLAGS_MODULES += -Ilua_posix/include -DPACKAGE=\"luaposix\" -DVERSION=\"39\"
+ SRC_MODULES += lua_posix/ext/posix.c
+.else
+ CFLAGS_MODULES += -DHAS_LUAPOSIX=0
+.endif
+
+.if !defined(LUAPOSIX) || $(LINENOISE) != "1"
+ SRC_MODULES += lua_linenoise/*.c lua_linenoise/encodings/*.c
+.else
+ CFLAGS_MODULES += -DHAS_LINENOISE=0
+.endif
+
 
 LUA_JIT ?= 1
 
@@ -46,7 +68,7 @@ LUA_CFLAGS+=-DLUAJIT
 all: dvtws2
 
 dvtws2: $(SRC_FILES)
-	$(CC) $(STRIPP) $(CFLAGS) $(LUA_CFLAGS) -o dvtws2 $(SRC_FILES) $(LIBS) $(LUA_LIB) $(LDFLAGS) $(LDFLAGS_LUAEXPORT)
+	$(CC) $(STRIPP) $(CFLAGS) $(CFLAGS_MODULES) $(LUA_CFLAGS) -o dvtws2 $(SRC_FILES) $(SRC_MODULES) $(LIBS) $(LUA_LIB) $(LDFLAGS) $(LDFLAGS_LUAEXPORT)
 
 clean:
 	rm -f dvtws2

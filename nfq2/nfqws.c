@@ -1834,6 +1834,7 @@ static void exithelp(void)
 		" --comment=any_text\n"
 		" --intercept=0|1\t\t\t\t\t; enable interception. if disabled - run lua-init and exit\n"
 		" --interpreter\t\t\t\t\t\t; Lua interpreter mode. disable sandbox and uid change. implies --intercept=0\n"
+		" --lua-mods=0|1\t\t\t\t\t\t; 0 disables built-in Lua modules in interpreter mode\n"
 #ifdef __linux__
 		" --qnum=<nfqueue_number>\n"
 #elif defined(BSD)
@@ -2012,6 +2013,7 @@ enum opt_indices {
 	IDX_DRY_RUN,
 	IDX_INTERCEPT,
 	IDX_INTERPRETER,
+	IDX_LUA_MODS,
 	IDX_FUZZ,
 	IDX_VERSION,
 	IDX_COMMENT,
@@ -2133,6 +2135,7 @@ static const struct option long_options[] = {
 	[IDX_DRY_RUN] = {"dry-run", no_argument, 0, 0},
 	[IDX_INTERCEPT] = {"intercept", optional_argument, 0, 0},
 	[IDX_INTERPRETER] = {"interpreter", no_argument, 0, 0},
+	[IDX_LUA_MODS] = {"lua-mods", required_argument, 0, 0},
 	[IDX_FUZZ] = {"fuzz", required_argument, 0, 0},
 	[IDX_VERSION] = {"version", no_argument, 0, 0},
 	[IDX_COMMENT] = {"comment", optional_argument, 0, 0},
@@ -2432,6 +2435,9 @@ int main(int argc, char **argv)
 			break;
 		case IDX_INTERPRETER:
 			params.no_sandbox = true;
+			break;
+		case IDX_LUA_MODS:
+			params.no_lua_mods = !atoi(optarg);
 			break;
 		case IDX_FUZZ:
 			params.fuzz = atoi(optarg);
