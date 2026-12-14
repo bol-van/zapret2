@@ -38,15 +38,15 @@ ask_target
 
 CFLAGS_BASE="$CFLAGS"
 for t in $TGT; do
-        CFLAGS="$CFLAGS_BASE $MINSIZE"
-	buildenv $t
+	CFLAGS="$CFLAGS_BASE $MINSIZE"
+	EXEFILE=1 buildenv $t
 
 	translate_target $t || {
 		echo COULD NOT TRANSLATE TARGET $t TO BIN DIR
 		continue
 	}
 
-	pushd $ZBASE/$ZDIR
+	pushd "$ZBASE/$ZDIR" >/dev/null
 
 	make clean
 	OPTIMIZE=$OPTIMIZE \
@@ -57,8 +57,7 @@ for t in $TGT; do
 	[ -d "$ZBIN/$ZBINTARGET" ] || mkdir "$ZBIN/$ZBINTARGET"
 	cp -f binaries/my/* "$ZBIN/$ZBINTARGET"
 
-	popd
+	popd >/dev/null
 
 	buildenv_clear
 done
-

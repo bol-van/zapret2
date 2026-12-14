@@ -57,6 +57,17 @@
 	}
 
 
+typedef struct str_pool
+{
+	char *str;
+	UT_hash_handle hh;
+} str_pool;
+struct str_pool *strpool_search(struct str_pool *pool, const char *s);
+struct str_pool *strpool_add(struct str_pool **pool, const char *s);
+struct str_pool *strpool_add_checked(struct str_pool **pool, const char *s);
+void strpool_destroy(struct str_pool **pool);
+
+
 typedef struct hostlist_pool {
 	char *str;		/* key */
 	uint32_t flags;		/* custom data */

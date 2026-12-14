@@ -57,10 +57,13 @@ int str_index(const char * const *strs, int count, const char *str)
 	return -1;
 }
 
-void rtrim(char *s)
+void trim(char *s)
 {
-	if (s)
-		for (char *p = s + strlen(s) - 1; p >= s && (*p == '\n' || *p == '\r'); p--) *p = '\0';
+	size_t n = strlen(s);
+	while (n && isspace((unsigned char)s[n-1])) s[--n] = 0;
+	char *p = s;
+	while (*p && isspace((unsigned char)*p)) p++;
+	if (p != s) memmove(s, p, strlen(p) + 1);
 }
 
 void replace_char(char *s, char from, char to)
@@ -280,7 +283,7 @@ bool sa_has_addr(const struct sockaddr *sa)
 	case AF_INET:
 		return ((struct sockaddr_in*)sa)->sin_addr.s_addr != INADDR_ANY;
 	case AF_INET6:
-		return memcmp(((struct sockaddr_in6*)sa)->sin6_addr.s6_addr, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16);
+		return !IN6_IS_ADDR_UNSPECIFIED(&((struct sockaddr_in6*)sa)->sin6_addr);
 	default:
 		return false;
 	}
@@ -292,10 +295,6 @@ bool seq_within(uint32_t s, uint32_t s1, uint32_t s2)
 	return (s2 >= s1 && s >= s1 && s <= s2) || (s2 < s1 && (s <= s2 || s >= s1));
 }
 
-bool ipv6_addr_is_zero(const struct in6_addr *a)
-{
-	return !memcmp(a, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16);
-}
 
 
 uint16_t pntoh16(const uint8_t *p)

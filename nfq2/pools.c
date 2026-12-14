@@ -21,6 +21,34 @@ static void ut_oom_recover(void *elem)
 	oom = true;
 }
 
+
+struct str_pool *strpool_search(struct str_pool *pool, const char *s)
+{
+	struct str_pool *item;
+	HASH_FIND_STR(pool, s, item);
+	return item;
+}
+struct str_pool *strpool_add(struct str_pool **pool, const char *s)
+{
+	ADD_STR_POOL(struct str_pool, pool, s, strlen(s));
+	return elem;
+}
+// avoid dups
+struct str_pool *strpool_add_checked(struct str_pool **pool, const char *s)
+{
+	struct str_pool *item = strpool_search(*pool,s);
+	return item ? item : strpool_add(pool,s);
+}
+void strpool_destroy(struct str_pool **pool)
+{
+	DESTROY_STR_POOL(str_pool, pool)
+}
+
+
+void HostlistPoolDestroy(hostlist_pool **pp)
+{
+	DESTROY_STR_POOL(hostlist_pool, pp)
+}
 // for not zero terminated strings
 bool HostlistPoolAddStrLen(hostlist_pool **pp, const char *s, size_t slen, uint32_t flags)
 {
@@ -43,12 +71,6 @@ bool HostlistPoolCheckStr(hostlist_pool *p, const char *s)
 {
 	return HostlistPoolGetStr(p,s);
 }
-
-void HostlistPoolDestroy(hostlist_pool **pp)
-{
-	DESTROY_STR_POOL(hostlist_pool, pp)
-}
-
 
 
 void HostFailPoolDestroy(hostfail_pool **pp)
@@ -977,8 +999,12 @@ static void ipcache4Destroy(ip_cache4 **ipcache)
 static void ipcache4Key(ip4if *key, const struct in_addr *a, const char *iface)
 {
 	memset(key,0,sizeof(*key)); // make sure everything is zero
-	key->addr = *a;
-	if (iface) snprintf(key->iface,sizeof(key->iface),"%s",iface);
+	memcpy(&key->addr, a, sizeof(*a));
+	if (iface)
+	{
+		size_t l = strnlen(iface, sizeof(key->iface) - 1);
+		memcpy(key->iface, iface, l);
+	}
 }
 static ip_cache4 *ipcache4Find(ip_cache4 *ipcache, const struct in_addr *a, const char *iface)
 {
@@ -1035,8 +1061,12 @@ static void ipcache6Destroy(ip_cache6 **ipcache)
 static void ipcache6Key(ip6if *key, const struct in6_addr *a, const char *iface)
 {
 	memset(key,0,sizeof(*key)); // make sure everything is zero
-	key->addr = *a;
-	if (iface) snprintf(key->iface,sizeof(key->iface),"%s",iface);
+	memcpy(&key->addr, a, sizeof(*a));
+	if (iface)
+	{
+		size_t l = strnlen(iface, sizeof(key->iface) - 1);
+		memcpy(key->iface, iface, l);
+	}
 }
 static ip_cache6 *ipcache6Find(ip_cache6 *ipcache, const struct in6_addr *a, const char *iface)
 {

@@ -9,6 +9,7 @@
 
 #include "pools.h"
 #include "lua.h"
+#include "applist.h"
 
 #ifdef BSD
 const char *progname = "dvtws2";
@@ -340,7 +341,10 @@ void dp_init_dynamic(struct desync_profile *dp)
 	LIST_INIT(&dp->icf);
 	LIST_INIT(&dp->ipf);
 	LIST_INIT(&dp->lua_desync);
-#ifdef HAS_FILTER_SSID
+#if HAS_APPLIST == 1
+	LIST_INIT(&dp->filter_applist);
+#endif
+#if HAS_FILTER_SSID == 1
 	LIST_INIT(&dp->filter_ssid);
 #endif
 }
@@ -351,8 +355,12 @@ bool dp_empty_filter(const struct desync_profile *dp)
 #ifdef __linux__
 		!dp->b_filter_mark &&
 #endif
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		LIST_EMPTY(&dp->filter_ssid) &&
+#endif
+#if HAS_APPLIST == 1
+		LIST_EMPTY(&dp->filter_applist) &&
+		dp->filter_app_status==APP_ANY &&
 #endif
 		LIST_EMPTY(&dp->pf_tcp) &&
 		LIST_EMPTY(&dp->pf_udp) &&
@@ -388,7 +396,10 @@ static void dp_clear_dynamic(struct desync_profile *dp)
 	icmp_filters_destroy(&dp->icf);
 	ipp_filters_destroy(&dp->ipf);
 	funclist_destroy(&dp->lua_desync);
-#ifdef HAS_FILTER_SSID
+#if HAS_APPLIST == 1
+	appfilter_destroy(&dp->filter_applist);
+#endif
+#if HAS_FILTER_SSID == 1
 	strlist_destroy(&dp->filter_ssid);
 #endif
 	HostFailPoolDestroy(&dp->hostlist_auto_fail_counters);
@@ -442,7 +453,12 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 	DP_COPY_SIMPLE(hostlist_auto_udp_out)
 	DP_COPY_SIMPLE(hostlist_auto_udp_in)
 	DP_COPY_SIMPLE(filter_l7)
-#ifdef HAS_FILTER_SSID
+#if HAS_APPLIST == 1
+	DP_COPY_SIMPLE(filter_applist_neg)
+	if (from->filter_app_status!=APP_ANY)
+		to->filter_app_status = from->filter_app_status;
+#endif
+#if HAS_FILTER_SSID == 1
 	DP_COPY_SIMPLE(filter_ssid_neg)
 #endif
 #ifdef __linux__
@@ -484,7 +500,10 @@ bool dp_copy(struct desync_profile *to, const struct desync_profile *from)
 		to->hostlist_auto = from->hostlist_auto;
 	}
 	if (
-#ifdef HAS_FILTER_SSID
+#if HAS_APPLIST == 1
+		!appfilter_copy(&to->filter_applist, &from->filter_applist) ||
+#endif
+#if HAS_FILTER_SSID == 1
 		!strlist_copy(&to->filter_ssid, &from->filter_ssid) ||
 #endif
 		!funclist_copy(&to->lua_desync, &from->lua_desync) ||
@@ -589,6 +608,10 @@ void cleanup_params(struct params_s *params)
 	strlist_destroy(&params->lua_init_scripts);
 	TimerPoolDestroy(&params->timers);
 
+#if HAS_APPLIST == 1
+	applist_destroy(&params->applists);
+#endif
+
 #ifdef __CYGWIN__
 	strlist_destroy(&params->ssid_filter);
 	strlist_destroy(&params->nlm_filter);
@@ -625,6 +648,9 @@ void init_params(struct params_s *params)
 
 	params->reasm_payload_disable = params->payload_disable = 1ULL<<L7P_NONE;
 
+#if HAS_APPLIST == 1
+	LIST_INIT(&params->applists);
+#endif
 #ifdef __CYGWIN__
 	LIST_INIT(&params->ssid_filter);
 	LIST_INIT(&params->nlm_filter);

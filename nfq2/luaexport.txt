@@ -1,0 +1,6 @@
+{
+  lua_*;
+  luaL_*;
+  luaJIT_*;
+  luaopen_*;
+};

@@ -4,6 +4,7 @@
 #include <errno.h>
 
 #include "desync.h"
+#include "applist.h"
 #include "protocol.h"
 #include "params.h"
 #include "helpers.h"
@@ -211,6 +212,7 @@ struct dp_match_data
 	const struct in_addr *ipr;
 	const struct in6_addr *ipr6;
 	const char *hostname;
+	const char *process_name;
 	const char *ssid;
 	t_l7proto l7proto;
 	uint32_t fwmark;
@@ -219,6 +221,7 @@ struct dp_match_data
 	bool bNoSubdom;
 	uint8_t l3proto;
 };
+
 static bool dp_match(
 	struct desync_profile *dp,
 	const struct dp_match_data *match)
@@ -235,6 +238,16 @@ static bool dp_match(
 	if ((match->ip && !dp->filter_ipv4) || (match->ip6 && !dp->filter_ipv6))
 		// L3 filter does not match
 		return false;
+
+#if HAS_APPLIST == 1
+	// fast path pre-check
+	if ((dp->filter_app_status==APP_KNOWN || !LIST_EMPTY(&dp->filter_applist)) && !match->process_name ||
+		dp->filter_app_status==APP_UNKNOWN && match->process_name)
+	{
+		return false;
+	}
+#endif
+
 
 	if (!l7_proto_match(match->l7proto, dp->filter_l7))
 		// L7 filter does not match
@@ -256,9 +269,32 @@ static bool dp_match(
 			if (!ipp_filters_match(&dp->ipf, match->l3proto)) return false;
 	}
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	if (!LIST_EMPTY(&dp->filter_ssid) && (!strlist_search(&dp->filter_ssid, match->ssid) ^ dp->filter_ssid_neg))
 		return false;
+#endif
+
+#if HAS_APPLIST == 1
+	if (!LIST_EMPTY(&dp->filter_applist))
+	{
+		// full list check. process_name=NULL pre-checked
+		struct appfilter *item;
+		bool in_list = false;
+		// walk all links to applists in the filter
+		LIST_FOREACH(item, &dp->filter_applist, next)
+		{
+			DLOG("applist '%s' check for '%s' : ", item->applist->str, match->process_name);
+			if (strpool_search(item->applist->items, match->process_name))
+			{
+				DLOG("positive\n");
+				in_list = true;
+				break;
+			}
+			DLOG("negative\n");
+		}
+		if (dp->filter_applist_neg) DLOG("applist negative match\n");
+		if (in_list == dp->filter_applist_neg) return false;
+	}
 #endif
 
 	if (!HostlistsReloadCheckForProfile(dp)) return false;
@@ -296,7 +332,7 @@ static struct desync_profile *dp_find(
 	const struct in_addr *ipr, const struct in6_addr *ipr6,
 	uint16_t port, uint8_t icmp_type, uint8_t icmp_code,
 	const char *hostname, bool bNoSubdom, t_l7proto l7proto,
-	const char *ssid, uint32_t fwmark)
+	const char *ssid, uint32_t fwmark, const char *process_name)
 {
 	struct desync_profile_list *dpl;
 	struct dp_match_data match = {
@@ -304,7 +340,7 @@ static struct desync_profile *dp_find(
 		.ip=ip, .ip6=ip6, .ipr=ipr, .ipr6=ipr6,
 		.port=port, .icmp_type=icmp_type, .icmp_code=icmp_code,
 		.hostname=hostname, .bNoSubdom=bNoSubdom, .l7proto=l7proto,
-		.ssid=ssid, .fwmark=fwmark
+		.ssid=ssid, .fwmark=fwmark, .process_name=process_name
 	};
 	if (params.debug)
 	{
@@ -315,12 +351,28 @@ static struct desync_profile *dp_find(
 		{
 			char sr[INET6_ADDRSTRLEN];
 			ntopa46(ipr, ipr6, sr, sizeof(sr));
-			DLOG("desync profile search for %s ip1=%s ip2=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'\n",
-				s_proto, s, sr, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "");
+			DLOG("desync profile search for %s ip1=%s ip2=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'"
+#if HAS_APPLIST == 1
+				" process_name='%s'"
+#endif
+				"\n",
+				s_proto, s, sr, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : ""
+#if HAS_APPLIST == 1
+				, process_name ? process_name : ""
+#endif
+			);
 		}
 		else
-			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'\n",
-				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : "");
+			DLOG("desync profile search for %s ip=%s port=%u icmp=%u:%u l7proto=%s ssid='%s' mark=0x%08X hostname='%s'"
+#if HAS_APPLIST == 1
+				" process_name='%s'"
+#endif
+				"\n",
+				s_proto, s, port, icmp_type, icmp_code, l7proto_str(l7proto), ssid ? ssid : "", fwmark, hostname ? hostname : ""
+#if HAS_APPLIST == 1
+				, process_name ? process_name : ""
+#endif
+			);
 	}
 	LIST_FOREACH(dpl, head, next)
 	{
@@ -816,7 +868,12 @@ static bool ipcache_get_hostname(const struct in_addr *a4, const struct in6_addr
 			ntopa46(a4, a6, s, sizeof(s));
 			DLOG("got cached hostname for %s : %s (is_ip=%u)\n", s, ipc->hostname, ipc->hostname_is_ip);
 		}
-		snprintf(hostname, hostname_buf_len, "%s", ipc->hostname);
+		if (hostname_buf_len)
+		{
+			size_t l = strnlen(ipc->hostname, hostname_buf_len - 1);
+			memcpy(hostname, ipc->hostname, l);
+			hostname[l] = 0;
+		}
 		if (hostname_is_ip) *hostname_is_ip = ipc->hostname_is_ip;
 	}
 	else
@@ -1025,7 +1082,8 @@ static uint8_t desync(
 		if (b_cutoff_all)
 		{
 			DLOG("all %s desync functions reached cutoff condition\n", sDirection);
-			if (ctrack) *(bIncoming ? &ctrack->b_lua_in_cutoff : &ctrack->b_lua_out_cutoff) = true;
+			if (ctrack)
+				*(bIncoming ? &ctrack->b_lua_in_cutoff : &ctrack->b_lua_out_cutoff) = true;
 		}
 		else if (b_unwanted_payload)
 			DLOG("all %s desync functions do not want `%s` payload\n", sDirection, l7payload_str(l7payload));
@@ -1311,7 +1369,7 @@ static bool play_prolog(
 		ps->bReverseFixed = ps->bReverse ^ params.server;
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
 		ifname = ps->bReverseFixed ? ifin : ifout;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		ps->ssid = wlan_ssid_search_ifname(ifname);
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
@@ -1321,14 +1379,13 @@ static bool play_prolog(
 			DLOG("using cached desync profile %u (%s)\n", ps->dp->n, PROFILE_NAME(ps->dp));
 		else
 		{
-			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark);
+			ps->dp = ps->ctrack_replay->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, ps->ctrack_replay->hostname, ps->ctrack_replay->hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, ps->ctrack_replay->process_name);
 			if (!ps->dp) return false; // should never happen
 		}
 	}
 	else
 	{
 		// in real mode ctrack may be NULL or not NULL, conntrack_replay is equal to ctrack
-
 		if (!params.ctrack_disable)
 		{
 			ConntrackPoolPurge(&params.conntrack);
@@ -1342,7 +1399,7 @@ static bool play_prolog(
 		ps->bReverseFixed = ps->ctrack ? (ps->bReverse ^ params.server) : (ps->bReverse = ifin && *ifin && (!ifout || !*ifout));
 		setup_direction(dis, ps->bReverseFixed, &ps->src, &ps->dst, &ps->sdip4, &ps->sdip6, &ps->sdport);
 		ifname = ps->bReverseFixed ? ifin : ifout;
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 		ps->ssid = wlan_ssid_search_ifname(ifname);
 		if (ps->ssid) DLOG("found ssid for %s : %s\n", ifname, ps->ssid);
 #endif
@@ -1368,8 +1425,9 @@ static bool play_prolog(
 					}
 				}
 			}
-			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark);
-			if (ps->ctrack)	ps->ctrack->dp = ps->dp;
+			ps->dp = dp_find(&params.desync_profiles, dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF, hostname, hostname_is_ip, ps->l7proto, ps->ssid, ps->fwmark, ps->ctrack ? ps->ctrack->process_name : NULL);
+			if (ps->ctrack)
+				ps->ctrack->dp = ps->dp;
 		}
 		if (!ps->dp) return false; // should never happen
 
@@ -1452,7 +1510,8 @@ static bool dp_rediscovery(struct play_state *ps)
 		struct desync_profile *dp_prev = ps->dp;
 		// search for desync profile again. it may have changed.
 		ps->dp = dp_find(&params.desync_profiles, ps->dis->proto, ps->sdip4, ps->sdip6, NULL, NULL, ps->sdport, 0xFF, 0xFF,
-			host, bHostIsIp, ps->l7proto, ps->ssid, ps->fwmark);
+			host, bHostIsIp, ps->l7proto, ps->ssid, ps->fwmark,
+			ps->ctrack_replay ? ps->ctrack_replay->process_name : NULL);
 		if (ps->ctrack_replay)
 			ps->ctrack_replay->dp = ps->dp;
 		if (!ps->dp) return false; // should never happen
@@ -1858,14 +1917,18 @@ static bool feed_dns_response(const uint8_t *a, size_t len)
 	if (!params.cache_hostname) return true;
 
 	// check of minimum header length and response flag
-	uint16_t k, typ, off, dlen, qcount = a[4]<<8 | a[5], acount = a[6]<<8 | a[7];
+	uint16_t k, typ, off, dlen, qcount, acount;
 	char s_ip[INET6_ADDRSTRLEN];
 	const uint8_t *b = a, *p;
 	const uint8_t *e = b + len;
 	size_t nl;
 	char name[256] = "";
 
-	if (!qcount || len<12 || !(a[2]&0x80)) return false;
+	if (len<12 || !(a[2]&0x80)) return false;
+	qcount = a[4]<<8 | a[5];
+	if (!qcount) return false;
+	acount = a[6]<<8 | a[7];
+
 	if (!acount)
 	{
 		DLOG("skipping DNS response without answer\n");
@@ -2160,7 +2223,7 @@ static uint8_t dpi_desync_icmp_packet(
 
 	bReverseFixed = ctrack ? (bReverse ^ params.server) : (bReverse = ifin && *ifin && (!ifout || !*ifout));
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	ifname = bReverse ? ifin : ifout;
 	if ((ssid = wlan_ssid_search_ifname(ifname)))
 		DLOG("found ssid for %s : %s\n", ifname, ssid);
@@ -2197,7 +2260,7 @@ static uint8_t dpi_desync_icmp_packet(
 			dis->ip ? &dis->ip->ip_src : NULL, dis->ip6 ? &dis->ip6->ip6_src : NULL,
 			0, dis->icmp->icmp_type, dis->icmp->icmp_code,
 			hostname, hostname_is_ip,
-			L7_UNKNOWN, ssid, fwmark);
+			L7_UNKNOWN, ssid, fwmark, ctrack ? ctrack->process_name : NULL);
 		if (ctrack) ctrack->dp = dp;
 		if (!dp) return verdict; // should never happen
 	}
@@ -2252,7 +2315,7 @@ static uint8_t dpi_desync_ip_packet(
 	struct desync_profile *dp;
 
 	extract_endpoints(dis->ip, dis->ip6, NULL, NULL, &src, &dst);
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 	if ((ssid = wlan_ssid_search_ifname(ifin)))
 		DLOG("found ssid for %s : %s\n", ifin, ssid);
 	else
@@ -2279,7 +2342,7 @@ static uint8_t dpi_desync_ip_packet(
 		dis->ip ? &dis->ip->ip_src : NULL, dis->ip6 ? &dis->ip6->ip6_src : NULL,
 		0, 0xFF, 0xFF,
 		hostname, hostname_is_ip,
-		L7_UNKNOWN, ssid, fwmark);
+		L7_UNKNOWN, ssid, fwmark, NULL);
 	if (!dp) return verdict; // should never happen
 	if (hostname && dp->hostlist_auto)
 	{

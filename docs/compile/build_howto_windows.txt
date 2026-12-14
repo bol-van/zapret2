@@ -13,8 +13,17 @@ setup-x86_64.exe --allow-unsupported-windows --no-verify --site http://ctm.crouc
 
 download latest release, unpack, cd to it's directory
 
-make BUILDMODE=static CFLAGS="-Os -DLUAJIT_DISABLE_FFI -ffat-lto-objects -flto=auto -ffunction-sections -fdata-sections -fvisibility=hidden"
+make -j$(nproc) BUILDMODE=static CFLAGS="-Os -DLUAJIT_DISABLE_FFI -ffat-lto-objects -flto=auto -ffunction-sections -fdata-sections -fvisibility=hidden"
 make install
+
+for static+dynamic BUILD :
+
+make -j$(nproc) BUILDMODE=mixed CFLAGS="-Os -DLUAJIT_DISABLE_FFI -ffat-lto-objects -flto=auto -ffunction-sections -fdata-sections -fvisibility=hidden"
+make install
+# 32-bit dynamic compile fix : after error, run "cp src/lj_vm.o src/lj_vm_dyn.o" and retry
+strip src/cyglua51.dll
+cp src/cyglua51.dll /usr/local/bin
+cp src/libluajit-5.1.dll.a /usr/local/lib
 
 5) cd to %ZAPRET_BASE%/nfq2
 
@@ -23,6 +32,11 @@ cd C:/Users/user/Downloads/zapret2/nfq2
 6) Compile nfqws2
 
 make cygwin64
+
+for dynamic BUILD :
+
+make cygwin64 CYGSTATIC=
+# need cygz.dll and cyglua51.dll
 
 use winws2.exe
 
@@ -34,3 +48,17 @@ Choose version 2.2.2 for Windows 10 and 2.2.0 for Windows 7.
 9) Run winws2.exe from cmd.exe running as administrator.
 winws2 will not run from cygwin shell with cygwin1.dll copy in it's folder.
 winws2 will not run without cygwin1.dll outside of cygwin shell.
+
+
+
+
+SPCDNS build :
+
+make CFLAGS="-Os -I/usr/local/include/luajit-2.1" LDSHARE="-shared -Wl,--whole-archive /usr/local/lib/libluajit-5.1.dll.a -Wl,--no-whole-archive" src/dns.so
+strip src/dns.so
+# must be placed to org/conman/dns.so and require 'org.conman.dns'
+
+luautf8 build :
+
+cc -Os -I/usr/local/include/luajit-2.1 -shared *.c -L /usr/local/lib -lluajit-5.1 -s -o lua-utf8.so
+# must be placed to the same dir as winws2, require 'lua-utf8'

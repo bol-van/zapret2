@@ -7,11 +7,8 @@ TOOLCHAINS="$EXEDIR/toolchain"
 DEPS="$EXEDIR/deps"
 STAGE="$EXEDIR/staging"
 OPTIMIZE=${OPTIMIZE:--Oz}
-#MINSIZE="${MINSIZE:--flto=auto -ffunction-sections -fdata-sections}"
-MINSIZE="${MINSIZE:--ffunction-sections -fdata-sections}"
+MINSIZE="${MINSIZE:--flto=auto -ffunction-sections -fdata-sections}"
 LDMINSIZE="${LDMINSIZE:--Wl,--gc-sections -flto=auto}"
-#CFLAGS=""
-LDFLAGS="-lgcc_eh $LDFLAGS"
 # PIE makes ASLR working but adds 5% to size
 # PIE does not work for arm32 and all mips
 PIE=${PIE:-0}
@@ -70,11 +67,11 @@ check_h_files()
 install_h_files()
 {
 	if [ -f "$REQD_QUEUE_1" ]; then
-		install -Dm644 -t $STAGING_DIR/include/sys $REQD_QUEUE_1
+		install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_QUEUE_1
 	elif [ -f "$REQD_QUEUE_2" ]; then
-		install -Dm644 -t $STAGING_DIR/include/sys $REQD_QUEUE_2
+		install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_QUEUE_2
 	fi
-	install -Dm644 -t $STAGING_DIR/include/sys $REQD_H_FILES
+	install -Dm644 -t "$STAGING_DIR/include/sys" $REQD_H_FILES
 }
 
 buildenv()
@@ -83,10 +80,12 @@ buildenv()
 
 	export TARGET=$1
 	export CC=$TARGET-gcc
+	export CXX=$TARGET-g++
 	export LD=$TARGET-ld
 	export AR=$TARGET-ar
 	export NM=$TARGET-nm
 	export STRIP=$TARGET-strip
+	export RANLIB=$TARGET-ranlib
 	export STAGING_DIR="$EXEDIR/staging/$TARGET"
 	[ -d "$STAGING_DIR" ] || {
 		mkdir -p "$STAGING_DIR"
@@ -100,22 +99,48 @@ buildenv()
 
 	CPU=
 	CFLAGS_PIC=
-	LDFLAGS_PIE=-static
-	# not all archs support -static-pie. if does not support - it produces dynamic executable
-	# "-static -static-pie" causes segfaults
+	LDFLAGS_PIE=
+
+	[ "$PIE" = 1 ] && {
+		CFLAGS_PIC=-fPIC
+		[ "$EXEFILE" = 1 ] && CFLAGS_PIC=-fPIE
+	}
+
+	if [ "$DYNAMIC" = 1 ]; then
+		[ "$PIE" = 1 -a "$EXEFILE" = 1 ] && LDFLAGS_PIE="-pie"
+	else
+		LDFLAGS_PIE=-static
+		if [ "$EXEFILE" = 1 ]; then
+			case $1 in
+				mips*|armv6-*)
+					# not all archs support -static-pie. if does not support - it produces dynamic executable
+					# "-static -static-pie" causes segfaults
+					;;
+				*)
+					[ "$PIE" = 1 ] && LDFLAGS_PIE="-static-pie"
+			esac
+		fi
+	fi
+
 	case $1 in
 		armv6-*)
 			CPU="-mthumb -msoft-float"
 			CFLAGS="$CPU $CFLAGS"
 			;;
-		mips*)
-			;;
-		*)
-			[ "$PIE" = 1 ] && {
-				CFLAGS_PIC=-fPIC
-				LDFLAGS_PIE="-static-pie"
-			}
 	esac
+
+	[ -z "$LUA_JIT_OVERRIDE" -a -n "$LUA_JIT" ] && LUA_JIT_OVERRIDE=$LUA_JIT
+	LCFLAGS="-I${STAGING_DIR}/include/lua${LUA_VER}"
+	LLIB="-L${STAGING_DIR}/lib -llua"
+	# explicit luajit disable ?
+	[ "$LUA_JIT_OVERRIDE" = 0 ] || {
+		LUA_JIT=0
+		target_has_luajit $1 && {
+			LUA_JIT=1
+			LCFLAGS="-I${STAGING_DIR}/include/luajit-${LUAJIT_VER}"
+			LLIB="-L${STAGING_DIR}/lib -lluajit-${LUAJIT_LUA_VER}"
+		}
+	}
 }
 
 buildenv_clear()
@@ -211,7 +236,7 @@ ask_target()
 	local d ALL_TARGETS
 	[ "$1" = 1 ] || {
 		if dir_is_not_empty "$TOOLCHAINS"; then
-			for d in "$TOOLCHAINS"/*; do
+			for d in "$TOOLCHAINS/"*; do
 				[ -d "$d" ] && {
 					d="$(basename "$d")"
 					ALL_TARGETS="$ALL_TARGETS $d"
@@ -232,6 +257,14 @@ ask_target()
 	else
 		TGT="$TARGET"
 	fi
+}
+
+kill_children() {
+	local child parent=$1 signal=$2
+	for child in $(pgrep -P "$parent"); do
+		kill_children "$child" $2
+	done
+	kill $signal "$parent" 2>/dev/null
 }
 
 check_toolchains()

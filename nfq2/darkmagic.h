@@ -223,7 +223,7 @@ void dbgprint_socket_buffers(int fd);
 bool set_socket_buffers(int fd, int rcvbuf, int sndbuf);
 
 
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 
 struct wlan_interface
 {

@@ -99,10 +99,10 @@ function detect_payload_str(ctx, desync)
 	local data = desync.reasm_data or desync.dis.payload
 	local b = data and string.find(data,desync.arg.pattern,1,true)
 	if b then
-		DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.payload then desync.l7payload = desync.arg.payload end
 	else
-		DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'")
+		if b_debug then DLOG("detect_payload_str: not detected '"..(desync.arg.payload or '?').."'") end
 		if desync.arg.undetected then desync.l7payload = desync.arg.undetected end
 	end
 end
@@ -114,7 +114,7 @@ function instance_cutoff_shim(ctx, desync, dir)
 	if ctx then
 		instance_cutoff(ctx, dir)
 	elseif not desync.track then
-		DLOG("instance_cutoff_shim: cannot cutoff '"..desync.func_instance.."' because conntrack is absent")
+		if b_debug then DLOG("instance_cutoff_shim: cannot cutoff '"..desync.func_instance.."' because conntrack is absent") end
 	else
 		if not desync.track.lua_state.cutoff_shim then
 			desync.track.lua_state.cutoff_shim = {}
@@ -134,7 +134,7 @@ function instance_cutoff_shim(ctx, desync, dir)
 end
 function cutoff_shim_check(desync)
 	if not desync.track then
-		DLOG("cutoff_shim_check: cannot check '"..desync.func_instance.."' cutoff because conntrack is absent")
+		if b_debug then DLOG("cutoff_shim_check: cannot check '"..desync.func_instance.."' cutoff because conntrack is absent") end
 		return false
 	else
 		local b=desync.track.lua_state.cutoff_shim and
@@ -154,14 +154,17 @@ function apply_arg_prefix(desync)
 	if desync.arg.__prefix_applied then return end
 	for a,v in pairs(desync.arg) do
 		local c = string.sub(v,1,1)
-		if c=='#' then
+		if c=='-' and string.sub(v,2,2)=='#' then
+			local blb = blob(desync,string.sub(v,3))
+			desync.arg[a] = tostring(type(blb)=='string' and -#blb or 0)
+		elseif c=='#' then
 			local blb = blob(desync,string.sub(v,2))
 			desync.arg[a] = tostring(type(blb)=='string' and #blb or 0)
 		elseif c=='%' then
 			desync.arg[a] = blob(desync,string.sub(v,2))
 		elseif c=='\\' then
 			c = string.sub(v,2,2);
-			if c=='#' or c=='%' then
+			if c=='#' or c=='%' or c=='-' and string.sub(v,3,3)=='#' then
 				desync.arg[a] = string.sub(v,2)
 			end
 		end
@@ -202,16 +205,16 @@ function verdict_aggregate(v1, v2)
 end
 function plan_instance_execute_preapplied(desync, verdict, instance)
 	if cutoff_shim_check(desync) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because of voluntary cutoff") end
 	elseif not payload_match_filter(desync.l7payload, instance.payload_filter) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because payload '"..desync.l7payload.."' does not match filter '"..instance.payload_filter.."'") end
 	elseif not pos_check_range(desync, instance.range) then
-		DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'")
+		if b_debug then DLOG("plan_instance_execute: not calling '"..desync.func_instance.."' because pos "..pos_str(desync,instance.range.from).." "..pos_str(desync,instance.range.to).." is out of range '"..pos_range_str(instance.range).."'") end
 	else
 		-- condition is satisfied. here blobs must be referenced
 		apply_arg_prefix(desync)
 		desync.arg.__prefix_applied = nil
-		DLOG("plan_instance_execute: calling '"..desync.func_instance.."'")
+		if b_debug then DLOG("plan_instance_execute: calling '"..desync.func_instance.."'") end
 		verdict = verdict_aggregate(verdict,_G[instance.func](nil, desync))
 	end
 	return verdict
@@ -261,7 +264,7 @@ function replay_execution_plan(desync, max)
 		verdict = plan_instance_execute(desync, verdict, instance)
 		n = n + 1
 	end
-	if max and n>=max then
+	if max and n>=max and b_debug then
 		DLOG("replay_execution_plan: reached max instances limit "..max)
 	end
 	return verdict
@@ -342,9 +345,20 @@ function pos_range_str(range)
 	return range.from.mode..range.from.pos..(range.upper_cutoff and '<' or '-')..range.to.mode..range.to.pos
 end
 function pos_str(desync, pos)
-	return pos.mode..pos_get(desync, pos.mode)
+	return pos.mode..(desync and pos_get(desync, pos.mode) or pos.pos)
 end
-
+function pos_parse(spos)
+	local mode = string.sub(spos,1,1)
+	if mode=='x' or mode=='a' then
+		return {mode=mode, pos=0}
+	elseif mode=='b' or mode=='n' or mode=='d' or mode=='s' or mode=='p' then
+		local pos = tonumber(string.sub(spos,2))
+		if pos and pos>=0 then
+			return {mode=mode, pos=math.floor(pos)}
+		end
+	end
+	return nil
+end
 
 -- convert array a to packed string using 'packer' function. only numeric indexes starting from 1, order preserved
 function barray(a, packer)
@@ -950,15 +964,15 @@ function apply_fooling(desync, dis, fooling_options)
 					desync.track.lua_state.autottl_cache[desync.func_instance].autottl = autottl(desync.track.incoming_ttl,attl)
 					if desync.track.lua_state.autottl_cache[desync.func_instance].autottl then
 						desync.track.lua_state.autottl_cache[desync.func_instance].autottl_found = true
-							DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
+						if b_debug then DLOG("apply_fooling: discovered autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl) end
 					else
 						DLOG("apply_fooling: could not discover autottl")
 					end
 				elseif desync.track.lua_state.autottl_cache[desync.func_instance].autottl then
-					DLOG("apply_fooling: using cached autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl)
+					if b_debug then DLOG("apply_fooling: using cached autottl "..desync.track.lua_state.autottl_cache[desync.func_instance].autottl) end
 				end
 				ttl=desync.track.lua_state.autottl_cache[desync.func_instance].autottl
-			else
+			elseif b_debug then
 				DLOG("apply_fooling: cannot apply autottl because incoming ttl unknown")
 			end
 		end
@@ -1074,7 +1088,7 @@ function apply_fooling(desync, dis, fooling_options)
 
 	if fooling_options.fool and #fooling_options.fool>0 then
 		if type(_G[fooling_options.fool])=="function" then
-			DLOG("apply_fooling: calling '"..fooling_options.fool.."'")
+			if b_debug then DLOG("apply_fooling: calling '"..fooling_options.fool.."'") end
 			_G[fooling_options.fool](dis, fooling_options)
 		else
 			error("apply_fooling: fool function '"..tostring(fooling_options.fool).."' does not exist")
@@ -1214,13 +1228,13 @@ function rawsend_dissect_ipfrag(dis, options)
 		if fragments then
 			if options.ipfrag.ipfrag_disorder then
 				for i=#fragments,1,-1 do
-					DLOG("sending ip fragment "..i)
+					if b_debug then DLOG("sending ip fragment "..i) end
 					-- C function
 					if not rawsend_dissect(fragments[i], options.rawsend, reconstruct_frag) then return false end
 				end
 			else
 				for i, d in ipairs(fragments) do
-					DLOG("sending ip fragment "..i)
+					if b_debug then DLOG("sending ip fragment "..i) end
 					-- C function
 					if not rawsend_dissect(d, options.rawsend, reconstruct_frag) then return false end
 				end
@@ -1454,7 +1468,7 @@ function wsize_rewrite(dis, arg)
 	local b = false
 	if arg.wsize then
 		local wsize = tonumber(arg.wsize)
-		DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize)
+		if b_debug then DLOG("wsize_rewrite: window size "..dis.tcp.th_win.." => "..wsize) end
 		dis.tcp.th_win = tonumber(arg.wsize)
 		b = true
 	end
@@ -1466,7 +1480,7 @@ function wsize_rewrite(dis, arg)
 			if scale>oldscale then
 				DLOG("wsize_rewrite: not increasing scale factor")
 			elseif scale<oldscale then
-				DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale)
+				if b_debug then DLOG("wsize_rewrite: scale factor "..oldscale.." => "..scale) end
 				dis.tcp.options[i].data = bu8(scale)
 				b = true
 			end
@@ -1542,7 +1556,7 @@ function ipfrag2(dis, ipfrag_options)
 		-- C code constructs unfragmented packet then moves everything after ip header according to ip_off and ip_len
 
 		if (pos+l3)>=plen then
-			DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.")
+			if b_debug then DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.") end
 			return nil
 		end
 
@@ -1570,7 +1584,7 @@ function ipfrag2(dis, ipfrag_options)
 
 		l3 = l3_base_len(dis) + l3extra
 		if (pos+l3)>=plen then
-			DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.")
+			if b_debug then DLOG("ipfrag2: ip frag pos "..pos.." exceeds packet length. ipfrag cancelled.") end
 			return nil
 		end
 

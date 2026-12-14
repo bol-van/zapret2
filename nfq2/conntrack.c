@@ -6,6 +6,7 @@
 
 #include "params.h"
 #include "lua.h"
+#include "applist.h"
 
 #undef uthash_nonfatal_oom
 #define uthash_nonfatal_oom(elt) ut_oom_recover(elt)
@@ -35,13 +36,19 @@ void ConntrackClearHostname(t_ctrack *track)
 	track->hostname = NULL;
 	track->hostname_is_ip = false;
 }
+static void ConntrackClearLua(t_ctrack *track)
+{
+	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_state);
+	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_instance_cutoff);
+	track->lua_state = track->lua_instance_cutoff = LUA_NOREF;
+}
 static void ConntrackClearTrack(t_ctrack *track)
 {
 	ConntrackClearHostname(track);
+	free(track->process_name);
 	ReasmClear(&track->reasm_client);
 	rawpacket_queue_destroy(&track->delayed);
-	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_state);
-	luaL_unref(params.L, LUA_REGISTRYINDEX, track->lua_instance_cutoff);
+	ConntrackClearLua(track);
 }
 
 static void ConntrackFreeElem(t_conntrack_pool *elem)
@@ -100,7 +107,7 @@ static t_conntrack_pool *ConntrackPoolSearch(t_conntrack_pool *p, const t_conn *
 	return t;
 }
 
-static void ConntrackInitTrack(t_ctrack *t)
+static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
 {
 	memset(t, 0, sizeof(*t));
 	t->l7proto = L7_UNKNOWN;
@@ -111,11 +118,18 @@ static void ConntrackInitTrack(t_ctrack *t)
 	t->lua_state = luaL_ref(params.L, LUA_REGISTRYINDEX);
 	lua_newtable(params.L);
 	t->lua_instance_cutoff = luaL_ref(params.L, LUA_REGISTRYINDEX);
+#if HAS_APPLIST == 1
+	if (params.applist_present) // do not waste cpu if not
+	{
+		// result is malloced
+		t->process_name = app_process_for_conn(conn->l3proto, conn->l4proto, (const void *)&conn->src, (const void *)&conn->dst, htons(conn->sport), htons(conn->dport));
+	}
+#endif
 }
-static void ConntrackReInitTrack(t_ctrack *t)
+static void ConntrackReInitTrack(t_ctrack *t, const t_conn *conn)
 {
 	ConntrackClearTrack(t);
-	ConntrackInitTrack(t);
+	ConntrackInitTrack(t, conn);
 }
 
 static t_conntrack_pool *ConntrackNew(t_conntrack_pool **pp, const t_conn *c)
@@ -126,7 +140,7 @@ static t_conntrack_pool *ConntrackNew(t_conntrack_pool **pp, const t_conn *c)
 	oom = false;
 	HASH_ADD(hh, *pp, conn, sizeof(*c), ctnew);
 	if (oom) { free(ctnew); return NULL; }
-	ConntrackInitTrack(&ctnew->track);
+	ConntrackInitTrack(&ctnew->track, &ctnew->conn);
 	return ctnew;
 }
 
@@ -171,13 +185,13 @@ static void ConntrackApplyPos(t_ctrack *t, bool bReverse, const struct dissect *
 		reverse->rseq_over_2G = true;
 }
 
-static void ConntrackFeedPacket(t_ctrack *t, bool bReverse, const struct dissect *dis)
+static void ConntrackFeedPacket(t_ctrack *t, const t_conn *conn, bool bReverse, const struct dissect *dis)
 {
 	if (dis->tcp)
 	{
 		if (tcp_syn_segment(dis->tcp))
 		{
-			if (t->pos.state != SYN) ConntrackReInitTrack(t); // erase current entry
+			if (t->pos.state != SYN) ConntrackReInitTrack(t, conn); // erase current entry
 			t->pos.client.seq0 = ntohl(dis->tcp->th_seq);
 		}
 		else if (tcp_synack_segment(dis->tcp))
@@ -185,7 +199,7 @@ static void ConntrackFeedPacket(t_ctrack *t, bool bReverse, const struct dissect
 			// ignore SA dups
 			uint32_t seq0 = ntohl(dis->tcp->th_ack) - 1;
 			if (t->pos.state != SYN && t->pos.client.seq0 != seq0)
-				ConntrackReInitTrack(t); // erase current entry
+				ConntrackReInitTrack(t, conn); // erase current entry
 			if (!t->pos.client.seq0) t->pos.client.seq0 = seq0;
 			t->pos.server.seq0 = ntohl(dis->tcp->th_seq);
 		}
@@ -262,7 +276,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 	if (!ConntrackExtractConn(&conn, false, dis)) return false;
 	if ((ctr = ConntrackPoolSearch(*pp, &conn)))
 	{
-		ConntrackFeedPacket(&ctr->track, (b_rev = false), dis);
+		ConntrackFeedPacket(&ctr->track, &ctr->conn, (b_rev = false), dis);
 		goto ok;
 	}
 	else
@@ -270,7 +284,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 		connswap(&conn, &connswp);
 		if ((ctr = ConntrackPoolSearch(*pp, &connswp)))
 		{
-			ConntrackFeedPacket(&ctr->track, (b_rev = true), dis);
+			ConntrackFeedPacket(&ctr->track, &ctr->conn, (b_rev = true), dis);
 			goto ok;
 		}
 	}
@@ -279,7 +293,7 @@ static bool ConntrackPoolFeedPool(t_conntrack_pool **pp, const struct dissect *d
 	{
 		if ((ctr = ConntrackNew(pp, b_rev ? &connswp : &conn)))
 		{
-			ConntrackFeedPacket(&ctr->track, b_rev, dis);
+			ConntrackFeedPacket(&ctr->track, &ctr->conn, b_rev, dis);
 			goto ok;
 		}
 	}
@@ -373,8 +387,12 @@ void ConntrackPoolDump(const t_conntrack *p)
 			printf("rseq=%u client.pos=%u rack=%u server.pos=%u",
 				t->track.pos.client.seq_last, t->track.pos.client.pos,
 				t->track.pos.server.seq_last, t->track.pos.server.pos);
-		printf(" req_retrans=%u cutoff=%u lua_in_cutoff=%u lua_out_cutoff=%u hostname=%s l7proto=%s\n",
+		printf(" req_retrans=%u cutoff=%u lua_in_cutoff=%u lua_out_cutoff=%u hostname=%s l7proto=%s",
 			t->track.req_retrans_counter, t->track.b_cutoff, t->track.b_lua_in_cutoff, t->track.b_lua_out_cutoff, t->track.hostname ? t->track.hostname : "", l7proto_str(t->track.l7proto));
+#if HAS_APPLIST == 1
+		printf(" process_name=%s", t->track.process_name ? t->track.process_name : "");
+#endif
+		printf("\n");
 	};
 }
 

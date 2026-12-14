@@ -42,3 +42,24 @@ make -C /opt/zapret2
 
 pkg_add luajit gmake
 gmake -C /opt/zapret2 bsd
+
+
+
+
+SPCDNS BSD:
+
+patch dns.h
+
+#elif defined(__unix__) || defined (__APPLE__)
+#   include <arpa/inet.h>
+
+#include <netinet/in.h>
+#include <sys/socket.h>
+
+#else
+
+gmake CC="cc -std=c99" CFLAGS="-fPIC -Os -I/usr/local/include/luajit-2.1" LDSHARE="-L/usr/local/lib -lluajit-5.1 -shared -s" src/dns.so
+
+luautf8 BSD:
+
+cc -Os -fPIC -I/usr/local/include/luajit-2.1 -shared *.c -L /usr/local/lib -lluajit-5.1 -s -o lua-utf8.so
