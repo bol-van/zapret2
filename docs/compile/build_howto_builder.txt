@@ -16,4 +16,5 @@ dynamic musl : set DYNAMIC=1 before build_zapret{1,2}.sh
 pie for executables : set PIE=1 before build_deps.sh and build_zapret{1,2}.sh
 classic lua : set LUA_JIT=0 before build_zapret2.sh
 export lua functions : set LUAEXPORT=1 DYNAMIC=1 before build_zapret2.sh
+disable builtin lua modules : MODULES=0
 lua module org.connman.dns : run build_spcdns.sh. test: ./nfqws2 --interpreter --lua-init="require 'org_conman_dns'"
