@@ -16,6 +16,9 @@ MAX_AUTOTTL_DELTA=${MAX_AUTOTTL_DELTA:-5}
 # can use MULTIDISORER=multidisorder_legacy
 MULTIDISORDER=${MULTIDISORDER:-multidisorder}
 
+# 1 (default) - test all, 0 - skip phase-0 strategies, only - test only phase-0 strategies
+PHASE0=${PHASE0:-1}
+
 TCP_MD5=tcp_md5
 # OpenBSD can occupy 24 bytes in tcp options in SYN packet leaving no space for the md5 header
 [ "$UNAME" = OpenBSD ] && TCP_MD5=$TCP_MD5:tcp_nop_del

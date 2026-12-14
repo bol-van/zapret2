@@ -16,7 +16,7 @@ pktws_check_http()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_OOB_HTTP" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_OOB_HTTP" = 1 -o "$PHASE0" = 0 ] && { echo "SKIPPED"; return; }
 
 	pktws_oob "$@"
 }
@@ -26,7 +26,7 @@ pktws_check_https_tls12()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_OOB_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_OOB_HTTPS" = 1 -o "$PHASE0" = 0 ] && { echo "SKIPPED"; return; }
 
 	pktws_oob "$@"
 }

@@ -7,7 +7,7 @@ pktws_check_http()
 
 	local PAYLOAD="--payload=http_req" repeats ok
 
-	[ "$NOTEST_MISC_HTTP" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_MISC_HTTP" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	for repeats in 1 20 100 260; do
 		# send starting bytes of original payload
@@ -24,7 +24,7 @@ pktws_check_https_tls12()
 
 	local PAYLOAD="--payload=tls_client_hello" repeats ok
 
-	[ "$NOTEST_MISC_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_MISC_HTTPS" = 1 -o "$PHASE0" = only ] && { echo "SKIPPED"; return; }
 
 	for repeats in 1 20 100 260; do
 		# send starting bytes of original payload

@@ -7,7 +7,7 @@ pktws_check_http()
 
 	local PAYLOAD="--payload=http_req" split
 
-	[ "$NOTEST_SYNDATA_HTTP" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_SYNDATA_HTTP" = 1 -o "$PHASE0" = 0 ] && { echo "SKIPPED"; return; }
 
 	for split in '' multisplit $MULTIDISORDER; do
 		pktws_curl_test_update "$1" "$2" --lua-desync=syndata ${split:+$PAYLOAD --lua-desync=$split}
@@ -38,9 +38,10 @@ pktws_check_https_tls12()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_SYNDATA_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_SYNDATA_HTTPS" = 1 -o "$PHASE0" = 0 ] && { echo "SKIPPED"; return; }
 
 	pktws_check_https_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	[ "$NOTEST_WSSIZE" = 1 ] && return
 	pktws_check_https_tls "$1" "$2" --lua-desync=wssize:wsize=1:scale=6
 }
 
@@ -49,7 +50,7 @@ pktws_check_https_tls13()
 	# $1 - test function
 	# $2 - domain
 
-	[ "$NOTEST_SYNDATA_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
+	[ "$NOTEST_SYNDATA_HTTPS" = 1 -o "$PHASE0" = 0 ] && { echo "SKIPPED"; return; }
 
 	pktws_check_https_tls "$1" "$2"
 }

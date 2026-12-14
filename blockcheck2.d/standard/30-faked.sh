@@ -30,6 +30,8 @@ pktws_check_faked()
 			# missing ACK is transmitted in the first data packet of TLS/HTTP proto
 			for split in $splits; do
 				for f in '' "--payload=empty --out-range=s1<d1 --lua-desync=pktmod:ip${IPVV}_ttl=1"; do
+					[ -n "$f" -a "$PHASE0" = 0 ] && continue
+					[ -z "$f" -a -z "$pre" -a "$PHASE0" = only ] && continue
 					pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:ip${IPVV}_ttl=$ttl:repeats=$FAKE_REPEATS $f && {
 						ok=1
 						[ "$SCANLEVEL" = force ] || break
@@ -40,10 +42,11 @@ pktws_check_faked()
 			[ "$ok" = 1 ] && break
 		done
 		for fooling in $FOOLINGS_TCP; do
+			[ "$PHASE0" = only -a -z "$pre" ] && { contains "$fooling" tcp_md5 || continue; }
 			for split in $splits; do
-				pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:$fooling && ok=1
+				[ "$PHASE0" != only -o -n "$pre" ] && pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:$fooling && ok=1
 				# duplicate SYN with MD5
-				contains "$fooling" tcp_md5 && pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:$fooling:repeats=$FAKE_REPEATS --payload=empty --out-range="<s1" --lua-desync=send:$TCP_MD5 && ok=1
+				[ "$PHASE0" != 0 ] && contains "$fooling" tcp_md5 && pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:$fooling:repeats=$FAKE_REPEATS --payload=empty --out-range="<s1" --lua-desync=send:$TCP_MD5 && ok=1
 				[ "$SCANLEVEL" = veryquick -a "$ok" = 1 ] && break
 			done
 			[ "$SCANLEVEL" = veryquick -a "$ok" = 1 ] && break
@@ -51,6 +54,8 @@ pktws_check_faked()
 		for ttl in $attls; do
 			for split in $splits; do
 				for f in '' "--payload=empty --out-range=s1<d1 --lua-desync=pktmod:ip${IPVV}_ttl=1"; do
+					[ -n "$f" -a "$PHASE0" = 0 ] && continue
+					[ -z "$f" -a -z "$pre" -a "$PHASE0" = only ] && continue
 					pktws_curl_test_update $testf $domain ${FAKED_PATTERN:+--blob=faked_pat:@"$FAKED_PATTERN" }$pre $PAYLOAD --lua-desync=$splitf:${FAKED_PATTERN:+pattern=faked_pat:}pos=$split:ip${IPVV}_autottl=-$ttl,3-20:repeats=$FAKE_REPEATS $f && {
 						ok=1
 						[ "$SCANLEVEL" = force ] || break
@@ -96,6 +101,7 @@ pktws_check_https_tls12()
 	[ "$NOTEST_FAKED_HTTPS" = 1 ] && { echo "SKIPPED"; return; }
 
 	pktws_check_https_tls "$1" "$2" && [ "$SCANLEVEL" != force ] && return
+	[ "$PHASE0" = 0 -o "$NOTEST_WSSIZE" = 1 ] && return
 
 	# do not use 'need' values obtained with wssize
 	local need_fakedsplit_save=$need_fakedsplit need_fakeddisorder_save=$need_fakeddisorder
