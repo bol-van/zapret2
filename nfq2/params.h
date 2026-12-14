@@ -56,6 +56,7 @@ extern const uint8_t fake_tls_clienthello_default[680];
 
 enum log_target { LOG_TARGET_CONSOLE=0, LOG_TARGET_FILE, LOG_TARGET_SYSLOG, LOG_TARGET_ANDROID };
 enum app_known_status { APP_ANY=0, APP_KNOWN=1, APP_UNKNOWN=2};
+enum fastpath_workaround_mode { FASTPATH_WORKAROUND_OFF=0, FASTPATH_WORKAROUND_ON, FASTPATH_WORKAROUND_AUTO };
 
 struct desync_profile
 {
@@ -211,6 +212,8 @@ struct params_s
 	bool applist_present;
 #endif
 
+	enum fastpath_workaround_mode fastpath_workaround;
+	uint8_t fastpath_retrans_count;
 	bool cache_hostname;
 	unsigned int ipcache_lifetime;
 	ip_cache ipcache;
