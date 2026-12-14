@@ -495,7 +495,7 @@ static int nfq_main(void)
 	if (!params.intercept)
 	{
 		NoInterceptLoop();
-		DLOG_CONDUP("no intercept quit\n");
+		if (!params.no_sandbox) DLOG_CONDUP("no intercept quit\n");
 		goto exok;
 	} else if (params.no_sandbox) // safety check
 		goto exok;
@@ -719,7 +719,7 @@ static int dvt_main(void)
 	if (!params.intercept)
 	{
 		NoInterceptLoop();
-		DLOG("no intercept quit\n");
+		if (!params.no_sandbox) DLOG_CONDUP("no intercept quit\n");
 		goto exitok;
 	} else if (params.no_sandbox) // safety check
 		goto exitok;
@@ -945,7 +945,7 @@ static int win_main(void)
 		if (!params.intercept)
 		{
 			NoInterceptLoop();
-			DLOG("no intercept quit\n");
+			if (!params.no_sandbox) DLOG_CONDUP("no intercept quit\n");
 			goto ex;
 		}
 		else if (params.no_sandbox) // safety check
@@ -3314,7 +3314,7 @@ fmark_err:
 		params.droproot=false;
 #endif
 		params.intercept=false;
-		DLOG_CONDUP("Interpreter mode : sandbox and intercept disabled\n\n");
+		DLOG_CONDUP("Interpreter mode : sandbox and intercept disabled\n");
 	}
 	// no intercept in fuzz mode
 	if (params.fuzz) params.intercept=false;
@@ -3336,7 +3336,8 @@ fmark_err:
 #endif
 	}
 
-	DLOG("adding low-priority default empty desync profile\n");
+	if (!params.no_sandbox)
+		DLOG("adding low-priority default empty desync profile\n");
 	// add default empty profile
 	if (!(dpl = dp_list_add(&params.desync_profiles)) || !(dpl->dp.name=strdup("no_action")))
 	{
@@ -3344,8 +3345,11 @@ fmark_err:
 		exit_clean(1);
 	}
 
-	DLOG_CONDUP("we have %u user defined desync profile(s) and default low priority profile 0\n", desync_profile_count);
-	DLOG_CONDUP("we have %u user defined desync template(s)\n", desync_template_count);
+	if (!params.no_sandbox)
+	{
+		DLOG_CONDUP("we have %u user defined desync profile(s) and default low priority profile 0\n", desync_profile_count);
+		DLOG_CONDUP("we have %u user defined desync template(s)\n", desync_template_count);
+	}
 
 	if (params.writable_dir_enable)
 	{
@@ -3428,12 +3432,15 @@ fmark_err:
 		exit_clean(1);
 	}
 
-	DLOG("\nlists summary:\n");
-	HostlistsDebug();
-	IpsetsDebug();
-	DLOG("\nblobs summary:\n");
-	BlobDebug();
-	DLOG("\n");
+	if (!params.no_sandbox)
+	{
+		DLOG("\nlists summary:\n");
+		HostlistsDebug();
+		IpsetsDebug();
+		DLOG("\nblobs summary:\n");
+		BlobDebug();
+		DLOG("\n");
+	}
 
 	// not required anymore. free memory
 	dp_list_destroy(&params.desync_templates);
@@ -3485,7 +3492,8 @@ fmark_err:
 		snprintf(params.windivert_filter,WINDIVERT_MAX,"false");
 	}
 
-	DLOG("windivert filter size: %zu\nwindivert filter:\n%s\n", strlen(params.windivert_filter), params.windivert_filter);
+	if (!params.no_sandbox)
+		DLOG("windivert filter size: %zu\nwindivert filter:\n%s\n", strlen(params.windivert_filter), params.windivert_filter);
 	if (*wf_save_file)
 	{
 		if (save_file(wf_save_file, params.windivert_filter, strlen(params.windivert_filter)))
@@ -3548,14 +3556,17 @@ fmark_err:
 		exit_clean(0);
 	}
 
-	if (params.ctrack_disable)
-		DLOG_CONDUP("conntrack disabled ! some functions will not work. make sure it's what you want.\n");
-	else
+	if (!params.no_sandbox)
 	{
-		DLOG("initializing conntrack with timeouts tcp=%u:%u:%u udp=%u\n", params.ctrack_t_syn, params.ctrack_t_est, params.ctrack_t_fin, params.ctrack_t_udp);
-		ConntrackPoolInit(&params.conntrack, 10, params.ctrack_t_syn, params.ctrack_t_est, params.ctrack_t_fin, params.ctrack_t_udp);
+		if (params.ctrack_disable)
+			DLOG_CONDUP("conntrack disabled ! some functions will not work. make sure it's what you want.\n");
+		else
+		{
+			DLOG("initializing conntrack with timeouts tcp=%u:%u:%u udp=%u\n", params.ctrack_t_syn, params.ctrack_t_est, params.ctrack_t_fin, params.ctrack_t_udp);
+			ConntrackPoolInit(&params.conntrack, 10, params.ctrack_t_syn, params.ctrack_t_est, params.ctrack_t_fin, params.ctrack_t_udp);
+		}
+		DLOG("ipcache lifetime %us\n", params.ipcache_lifetime);
 	}
-	DLOG("ipcache lifetime %us\n", params.ipcache_lifetime);
 
 #ifdef __linux__
 	result = nfq_main();
