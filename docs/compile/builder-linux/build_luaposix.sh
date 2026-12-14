@@ -63,14 +63,15 @@ for t in $TGT; do
 
 	rm -f *.so
 
-	for f in *.c; do
+	for f in *.c sys/*.c; do
 		echo building $f for $TARGET
 		cc -D_GNU_SOURCE -DPACKAGE='"luaposix"' -DVERSION="\"$ZVER\"" -I../include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE $f $LDMINSIZE $LDFLAGS -shared -nostdlib -o ${f%.*}.so -s &
 	done
 	wait
 
-	mkdir -p "$ZBIN/$ZBINTARGET/posix"
-	cp *.so "$ZBIN/$ZBINTARGET/posix"
+	mkdir -p "$ZBIN/$ZBINTARGET/posix/sys"
+	cp -f *.so "$ZBIN/$ZBINTARGET/posix"
+	cp -f sys/*.so "$ZBIN/$ZBINTARGET/posix/sys"
 	echo
 
 	popd >/dev/null
