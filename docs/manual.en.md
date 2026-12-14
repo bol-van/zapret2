@@ -879,7 +879,7 @@ If an autohostlist is present, the profile is always selected as long as a hostn
 
 - If a host is in the exclusion lists, no action is taken, and no attempt is made to determine if the resource is reachable.
 - If a host is not in the exclusion lists but is in the inclusion lists, the strategy is applied without attempting to verify resource reachability.
-- If a host is in neither the exclusion nor the inclusion lists, no strategy is applied, and access failure detection begins. If a failure occurs, the failure counter increments. If a success occurs or the time interval between failures exceeds `--hostlist-auto-fail-time`, the counter resets.
+- If a host is in neither the exclusion nor the inclusion lists, no strategy is applied, and access failure detection begins. If a failure occurs, the failure counter increments. If a success occurs or the time interval since the last failure in the series exceeds `--hostlist-auto-fail-time`, the counter resets.
 When the counter reaches `--hostlist-auto-fail-threshold`, the host is added to the auto-list.
 On the next request, the host will be treated as if it were in the inclusion list.
 - Hostlist and ipset files are reloaded automatically when modified - restarting `nfqws2` is not required.
