@@ -14,7 +14,7 @@ dl_spcdns()
 {
 	if [ -d "$ZBASE/$MDIR" ]; then
 		dir_is_not_empty "$ZBASE/$MDIR" && {
-			echo "luaposix dir is not empty. if you want to redownload - delete it."
+			echo "$MDIR dir is not empty. if you want to redownload - delete it."
 			if [ ! -f "$ZBASE/$MDIR/_ver" ] || ! read ZVER <"$ZBASE/$MDIR/_ver" || [ -z "$ZVER" ]; then
 				echo "cached version unavailable. delete $ZBASE/$MDIR and restart"
 				return 1
@@ -34,7 +34,7 @@ dl_spcdns()
 	cd "$ZBASE"
 	ZURL="$URLBASE/archive/refs/tags/${ZTAG}.tar.gz"
 	curl $CURL_OPT -fLo - "$ZURL" | tar -zx || return 1
-	mv luaposix-${ZVER} luaposix
+	mv luaposix-${ZVER} $MDIR
 	echo $ZVER >luaposix/_ver
 	)
 	return 0
@@ -65,7 +65,7 @@ for t in $TGT; do
 
 	for f in *.c; do
 		echo building $f for $TARGET
-		cc -D_GNU_SOURCE -DPACKAGE='"luaposix"' -DVERSION="\"$ZVER\"" -I../include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE $f -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS -shared -nostdlib -o ${f%.*}.so -s &
+		cc -D_GNU_SOURCE -DPACKAGE='"luaposix"' -DVERSION="\"$ZVER\"" -I../include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE $f $LDMINSIZE $LDFLAGS -shared -nostdlib -o ${f%.*}.so -s &
 	done
 	wait
 

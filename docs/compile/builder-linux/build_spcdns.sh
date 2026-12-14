@@ -15,7 +15,7 @@ dl_spcdns()
 {
 	if [ -d "$ZBASE/$MDIR" ]; then
 		dir_is_not_empty "$ZBASE/$MDIR" && {
-			echo "SPCDNS dir is not empty. if you want to redownload - delete it."
+			echo "$MDIR dir is not empty. if you want to redownload - delete it."
 			return
 		}
 		rmdir "$ZBASE/$MDIR"
@@ -23,7 +23,7 @@ dl_spcdns()
 	(
 	cd "$ZBASE"
 	curl $CURL_OPT -Lo - "$ZURL" | tar -zx
-	mv SPCDNS-${SPCVER} SPCDNS
+	mv SPCDNS-${SPCVER} $MDIR
 	)
 }
 
@@ -49,7 +49,7 @@ for t in $TGT; do
 	pushd "$ZBASE/$MDIR" >/dev/null
 
 	make clean
-	make -j$nproc CC=$CC LD=$LD STRIP=$STRIP CFLAGS="-I$STAGING_DIR/include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LDSHARE="-shared -nostdlib -fPIC -L$STAGING_DIR/lib $LDMINSIZE $LDFLAGS" src/dns.so
+	make -j$nproc CC=$CC LD=$LD STRIP=$STRIP CFLAGS="-I$STAGING_DIR/include -fPIC $LCFLAGS $OPTIMIZE $CFLAGS $MINSIZE" LDSHARE="-shared -nostdlib -fPIC $LDMINSIZE $LDFLAGS" src/dns.so
 
 	SO="$ZBASE/$MDIR/src/dns.so"
 	$STRIP "$SO"
