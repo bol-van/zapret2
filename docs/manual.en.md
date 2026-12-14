@@ -32,6 +32,7 @@
   - [Virtual machines](#virtual-machines)
   - [Sandbox](#sandbox)
   - [Interpreter mode](#interpreter-mode)
+    - [Builtin modules](#builtin-modules)
   - [Calling Lua code](#calling-lua-code)
     - [Passing blobs](#passing-blobs)
     - [In-profile filters](#in-profile-filters)
@@ -650,6 +651,7 @@ General parameters for all versions - nfqws2, dvtws2, winws2.
  --comment=any_text                                     ; any text. ignored
  --intercept=0|1                                        ; allow interception. 0 - no, 1 - yes. If 0 lua-init scripts are executed then process exits. NFQUEUE is not initialized.
  --interpreter                                          ; Lua interpreter mode. sandbox and interception disabled
+ --lua-mods=0|1                                         ; 0 disables built-in Lua modules
  --daemon                                               ; detach from the console (daemonize)
  --chdir[=path]                                         ; change current directory. if no path specified use the executable file directory - EXEDIR
  --pidfile=<filename>                                   ; write PID to a file
@@ -1115,6 +1117,46 @@ The interpreter mode is provided to utilize Lua engine to run external scripts w
 It can be useful for any purpose - for example, to implement your own strategy testing scripts.
 You can use 'os.execute' to launch the engine and test tools.
 If nfqws2 is linked dynamically you can load any external Lua modules.
+
+## Режим интерпретатора
+
+Режим `--interpreter` предназначен для запуска произвольного Lua кода без входа в песочницу.
+Он автоматически отменяет перехват - варианта с перехватом и без песочницы намеренно не предусмотрено.
+Смена uid не производится, все привилегированные инициализации отменяются - отсылка raw пакетов недоступна.
+
+Режим интерпретатора реализован с целью использовать встроенный движок Lua для запуска внешних скриптов без необходимости тянуть внешний бинарник Lua.
+Может быть полезен для любых целей - например, для реализации собственных скриптов тестирования стратегий.
+Для запуска движка и инструментов тестирования можно использовать `os.execute`.
+В варианте с динамической компоновкой можно тянуть любые внешние модули Lua.
+
+### Встроенные модули
+
+In interpreter mode even when statically linked the `linenoise` module (designed for interactive user interaction via the terminal) is available, as is a subset of the `luaposix` module.
+`luaposix` provides a wide range of calls for managing files, processes and signals, along with utility functions for handling file paths and more.
+It has been stripped down to reduce the size of the binary. If you prefer, you can disable the loading of built-in modules by using the `--lua-mods=0` flag and instead use full-featured dynamic modules.
+Outside of interpreter mode, these built-in modules are not available.
+
+[luaposix docs](https://luaposix.github.io/luaposix)
+
+[luanoise docs](https://github.com/hoelzro/lua-linenoise)
+
+The following table describes which modules remain in the stripped down version of `luaposix` and which functions have been kept. If a module does not appear in the table, it has been removed entirely.
+
+
+| Module         | Available functions |
+| :------------- | :------------------ |
+| posix.dirent   | all |
+| posix.errno    | all |
+| posix.fcntl    | all |
+| posix.glob     | all |
+| posix.libgen   | all |
+| posix.signal   | all |
+| posix.stdlib   | getenv, setenv, realpath |
+| posix.time     | nanosleep |
+| posix.unistd   | all |
+| posix.sys.stat | all |
+| posix.sys.wait | all |
+
 
 ### Passing blobs
 
