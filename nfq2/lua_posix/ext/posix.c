@@ -17,6 +17,7 @@
 #include "glob.c"
 #include "libgen.c"
 #include "signal.c"
+#include "stdio.c"
 #include "stdlib.c"
 #include "termio.c"
 #include "time.c"
