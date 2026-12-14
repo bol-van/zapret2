@@ -1118,18 +1118,8 @@ It can be useful for any purpose - for example, to implement your own strategy t
 You can use 'os.execute' to launch the engine and test tools.
 If nfqws2 is linked dynamically you can load any external Lua modules.
 
-## Режим интерпретатора
 
-Режим `--interpreter` предназначен для запуска произвольного Lua кода без входа в песочницу.
-Он автоматически отменяет перехват - варианта с перехватом и без песочницы намеренно не предусмотрено.
-Смена uid не производится, все привилегированные инициализации отменяются - отсылка raw пакетов недоступна.
-
-Режим интерпретатора реализован с целью использовать встроенный движок Lua для запуска внешних скриптов без необходимости тянуть внешний бинарник Lua.
-Может быть полезен для любых целей - например, для реализации собственных скриптов тестирования стратегий.
-Для запуска движка и инструментов тестирования можно использовать `os.execute`.
-В варианте с динамической компоновкой можно тянуть любые внешние модули Lua.
-
-### Встроенные модули
+### Builtin modules
 
 In interpreter mode even when statically linked the `linenoise` module (designed for interactive user interaction via the terminal) is available, as is a subset of the `luaposix` module.
 `luaposix` provides a wide range of calls for managing files, processes and signals, along with utility functions for handling file paths and more.
