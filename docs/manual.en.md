@@ -1052,6 +1052,16 @@ The `--dry-run` parameter allows you to test the validity of command-line option
 
 Most desktop hypervisors break bypass techniques when the network is connected via the hypervisor's built-in NAT. This is the default setting. A bridged connection is required. This issue is confirmed to exist in both VMware and VirtualBox.
 
+
+The reason for this behavior is typically that hypervisors do not implement full NAT at the packet routing level.
+Instead, they function much like certain VPNs on Android: they intercept packets via a `tun` interface, reconstruct the connections from them, and then establish outbound connections using OS-level sockets.
+It’s something like `tun2socks`.
+Clearly, this completely breaks zapret, as the packets it generates do not go directly onto the network but are instead intercepted and processed by the software.
+When you enable a bridge, the hypervisor stops intercepting these packets and sends them out onto the network exactly as they are.
+In desktop hypervisors, a bridge can usually be enabled with a single click effectively extending the host's network environment into the VM.
+Another solution is to use a "host-only" virtual network adapter and configure routing with NAT at the OS level.
+However, in that case, you would need to address DNS, DHCP, and SLAAC (or DHCPv6 for IPv6) or alternatively, configure static network settings on the client.
+
 ## Sandbox
 
 For security purposes, nfqws2 drops its privileges after initialization.
