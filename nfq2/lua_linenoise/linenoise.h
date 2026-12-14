@@ -39,6 +39,13 @@
 #ifndef __LINENOISE_H
 #define __LINENOISE_H
 
+// android fix
+#ifdef __ANDROID__
+#define LINENOISE_TCSA_MODE TCSADRAIN
+#else
+#define LINENOISE_TCSA_MODE TCSAFLUSH
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
