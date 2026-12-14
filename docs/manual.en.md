@@ -1141,6 +1141,7 @@ The following table describes which modules remain in the stripped down version 
 | posix.glob     | all |
 | posix.libgen   | all |
 | posix.signal   | all |
+| posix.stdio    | all |
 | posix.stdlib   | getenv, setenv, realpath |
 | posix.termio   | all |
 | posix.time     | nanosleep |
