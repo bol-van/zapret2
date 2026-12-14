@@ -38,9 +38,9 @@ endif
 
 CFLAGS_MODULES =
 SRC_MODULES =
-ifeq ($(NO_MODULES),1)
- LUAPOSIX=0
- LINENOISE=0
+ifeq ($(MODULES),0)
+ LUAPOSIX = 0
+ LINENOISE = 0
 endif
 
 ifneq ($(LUAPOSIX),0)

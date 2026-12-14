@@ -17,19 +17,19 @@ LDFLAGS_LUAEXPORT += -fvisibility=hidden -Wl,--dynamic-list=luaexport.txt
 
 CFLAGS_MODULES =
 SRC_MODULES =
-.if defined(LUAEXPORT) && $(NO_MODULES) == "1"
- LUAPOSIX=0
- LINENOISE=0
+.if defined(MODULES) && $(MODULES) == "0"
+ LUAPOSIX = 0
+ LINENOISE = 0
 .endif
 
-.if !defined(LUAPOSIX) || $(LUAPOSIX) != "1"
+.if !defined(LUAPOSIX) || $(LUAPOSIX) != "0"
  CFLAGS_MODULES += -Ilua_posix/include -DPACKAGE=\"luaposix\" -DVERSION=\"39\"
  SRC_MODULES += lua_posix/ext/posix.c
 .else
  CFLAGS_MODULES += -DHAS_LUAPOSIX=0
 .endif
 
-.if !defined(LUAPOSIX) || $(LINENOISE) != "1"
+.if !defined(LINENOISE) || $(LINENOISE) != "0"
  SRC_MODULES += lua_linenoise/*.c lua_linenoise/encodings/*.c
 .else
  CFLAGS_MODULES += -DHAS_LINENOISE=0
