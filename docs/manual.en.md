@@ -1115,6 +1115,8 @@ Changing uid is not performed, all privileged initializations are canceled - sen
 
 The interpreter mode is provided to utilize Lua engine to run external scripts without the Lua interpreter external executable.
 It can be useful for any purpose - for example, to implement your own strategy testing scripts.
+For simple scripts shell is enough but shell programming becomes nightmare when scripts become too complex and operate with complex data structures.
+
 You can use 'os.execute' to launch the engine and test tools.
 If nfqws2 is linked dynamically you can load any external Lua modules.
 
