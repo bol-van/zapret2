@@ -1,3 +1,5 @@
+#if __ANDROID_API__ < 24
+
 #define _GNU_SOURCE
 #include <errno.h>
 #include <string.h>
@@ -214,3 +216,5 @@ int getifaddrs(struct ifaddrs **ifap)
 	else freeifaddrs(ctx->first);
 	return r;
 }
+
+#endif

@@ -1,5 +1,7 @@
 #pragma once
 
+#if __ANDROID_API__ < 28
+
 #define GLOB_ERR      0x01
 #define GLOB_MARK     0x02
 #define GLOB_NOSORT   0x04
@@ -28,3 +30,9 @@ typedef struct {
 
 int glob(const char *restrict pat, int flags, int (*errfunc)(const char *path, int err), glob_t *restrict g);
 void globfree(glob_t *g);
+
+#else
+
+#include <glob.h>
+
+#endif

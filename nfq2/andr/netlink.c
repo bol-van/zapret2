@@ -1,3 +1,5 @@
+#if __ANDROID_API__ < 24
+
 #include <errno.h>
 #include <string.h>
 #include <syscall.h>
@@ -52,3 +54,5 @@ int __rtnetlink_enumerate(int link_af, int addr_af, int (*cb)(void *ctx, struct 
 	close(fd);
 	return r;
 }
+
+#endif

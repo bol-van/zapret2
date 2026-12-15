@@ -1,3 +1,5 @@
+#if __ANDROID_API__ < 28
+
 #include <fnmatch.h>
 #include <sys/stat.h>
 #include <dirent.h>
@@ -313,3 +315,5 @@ void globfree(glob_t *g)
 	g->gl_pathc = 0;
 	g->gl_pathv = NULL;
 }
+
+#endif
