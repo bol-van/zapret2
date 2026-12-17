@@ -11,6 +11,10 @@
 #include <time.h>
 #include <fcntl.h>
 
+#ifdef __linux__
+#include <linux/version.h>
+#endif
+
 #define UNARY_PLUS(v) (v>0 ? "+" : "")
 //#define	MIN(v1,v2) ((v1)<(v2) ? (v1) : (v2))
 //#define	MAX(v1,v2) ((v1)<(v2) ? (v2) : (v1))
@@ -31,10 +35,13 @@ void qsort_ssize_t(ssize_t *array, int ct);
 
 int str_index(const char * const * strs, int count, const char *str);
 void trim(char *s);
+void lowcase(char *s);
 void replace_char(char *s, char from, char to);
 const char *strncasestr(const char *s,const char *find, size_t slen);
 // [a-zA-z][a-zA-Z0-9]*
 bool is_identifier(const char *p);
+// all 0..9
+bool is_numeric(const char *s);
 
 ssize_t read_intr(int fd, void *buf, size_t count);
 bool fread_safe(void *ptr, size_t size, size_t nmemb, FILE *F, size_t *rd);
@@ -125,4 +132,8 @@ uint64_t boottime_ms(void);
 uint32_t mask_from_bitcount(uint32_t zct);
 void mask_from_bitcount6_prepare(void);
 const struct in6_addr *mask_from_bitcount6(uint32_t zct);
+#endif
+
+#ifdef __linux__
+unsigned int kernel_version(void);
 #endif

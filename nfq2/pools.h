@@ -39,7 +39,7 @@
 #define ADD_STR_POOL(etype, ppool, keystr, keystr_len) \
 	etype *elem; \
 	if (!(elem = (etype*)malloc(sizeof(etype)))) \
-		return false; \
+		return NULL; \
 	if (!(elem->str = malloc(keystr_len + 1))) \
 	{ \
 		free(elem); \

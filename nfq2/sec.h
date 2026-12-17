@@ -12,7 +12,7 @@
 bool checkpcap(uint64_t caps);
 bool setpcap(uint64_t caps);
 int getmaxcap(void);
-bool dropcaps(void);
+bool dropcaps(bool need_net_admin, bool need_ptrace);
 
 #define syscall_nr (offsetof(struct seccomp_data, nr))
 #define arch_nr (offsetof(struct seccomp_data, arch))
@@ -109,7 +109,7 @@ bool dropcaps(void);
 
 
 #ifndef __CYGWIN__
-bool sec_harden(void);
+bool sec_harden(bool need_dir);
 bool can_drop_root(void);
 bool droproot(uid_t uid, const char *user, const gid_t *gid, int gid_count);
 void print_id(void);

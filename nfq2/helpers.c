@@ -17,6 +17,10 @@
 #include <sys/cygwin.h>
 #endif
 
+#ifdef __linux__
+#include <sys/utsname.h>
+#endif
+
 
 #define UNIQ_SORT \
 { \
@@ -66,6 +70,11 @@ void trim(char *s)
 	if (p != s) memmove(s, p, strlen(p) + 1);
 }
 
+void lowcase(char *s)
+{
+	for(;*s;s++) *s=tolower(*s);
+}
+
 void replace_char(char *s, char from, char to)
 {
 	for (; *s; s++) if (*s == from) *s = to;
@@ -101,6 +110,11 @@ static inline bool is_letter(char c)
 static inline bool is_digit(char c)
 {
 	return c >= '0' && c <= '9';
+}
+bool is_numeric(const char *s)
+{
+	if (s && *s) for (; *s; s++) if (!is_digit(*s)) return false;
+	return true;
 }
 bool is_identifier(const char *p)
 {
@@ -768,5 +782,18 @@ void mask_from_bitcount6_prepare(void)
 const struct in6_addr *mask_from_bitcount6(uint32_t zct)
 {
 	return ip6_mask + zct;
+}
+#endif
+
+#ifdef __linux__
+unsigned int kernel_version(void)
+{
+	struct utsname uts;
+	if (uname(&uts) < 0) return 0;
+
+	unsigned int major = 0, minor = 0, patch = 0;
+	sscanf(uts.release, "%u.%u.%u", &major, &minor, &patch);
+
+	return KERNEL_VERSION(major, minor, patch);
 }
 #endif

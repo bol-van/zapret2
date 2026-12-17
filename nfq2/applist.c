@@ -4,8 +4,8 @@
 
 #ifdef __CYGWIN__
 
-#define _WIN32_WINNT 0x0600  	 // Windows Vista
-#define NTDDI_VERSION 0x06000000 // NTDDI_VISTA
+#define _WIN32_WINNT 0x0600		// Windows Vista
+#define NTDDI_VERSION 0x06000000	// NTDDI_VISTA
 #define _WS2IPDEF_
 
 #include <windows.h>
@@ -19,6 +19,17 @@
 typedef struct in6_addr IN6_ADDR, *PIN6_ADDR, *LPIN6_ADDR;
 #include <iphlpapi.h>
 #include <iptypes.h>
+
+#elif defined(__linux__)
+
+#include <linux/netlink.h>
+#include <linux/sock_diag.h>
+#include <linux/inet_diag.h>
+#include <libmnl/libmnl.h>
+#include <libgen.h>
+#include <limits.h>
+#include <fcntl.h>
+#include <dirent.h>
 
 #endif
 
@@ -41,7 +52,8 @@ static void ut_oom_recover(void *item)
 static struct appfilter *appfilter_entry_alloc(const struct applist *applist)
 {
 	struct appfilter *entry = malloc(sizeof(struct appfilter));
-	if (entry) entry->applist = applist;
+	if (entry)
+		entry->applist = applist;
 	return entry;
 }
 static struct appfilter *appfilter_search(struct appfilter_head *head, const struct applist *applist)
@@ -49,28 +61,29 @@ static struct appfilter *appfilter_search(struct appfilter_head *head, const str
 	struct appfilter *entry;
 	if (applist)
 		LIST_FOREACH(entry, head, next)
-			if (entry->applist == applist) return entry;
+	if (entry->applist == applist)
+		return entry;
 	return NULL;
 }
 struct appfilter *appfilter_add(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry = appfilter_entry_alloc(applist);
-	if (entry) LIST_INSERT_HEAD(head, entry, next);
+	if (entry)
+		LIST_INSERT_HEAD(head, entry, next);
 	return entry;
 }
 struct appfilter *appfilter_add_checked(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry = appfilter_search(head, applist);
 	return entry ? entry : appfilter_add(head, applist);
-
 }
 bool appfilter_copy(struct appfilter_head *to, const struct appfilter_head *from)
 {
 	struct appfilter *item, *entry;
 
 	LIST_FOREACH(item, from, next)
-		if (!appfilter_add_checked(to, item->applist))
-			return false;
+	if (!appfilter_add_checked(to, item->applist))
+		return false;
 	return true;
 }
 void appfilter_destroy(struct appfilter_head *head)
@@ -82,7 +95,6 @@ void appfilter_destroy(struct appfilter_head *head)
 		free(entry);
 	}
 }
-
 
 static void applist_entry_destroy(struct applist *entry)
 {
@@ -104,14 +116,15 @@ struct applist *applist_search(struct applist_head *head, const char *name)
 	struct applist *entry;
 	if (name)
 		LIST_FOREACH(entry, head, next)
-			if (!strcmp(entry->str, name))
-				return entry;
+	if (!strcmp(entry->str, name))
+		return entry;
 	return NULL;
 }
 static struct applist *applist_entry_alloc(const char *name)
 {
 	struct applist *entry = malloc(sizeof(struct applist));
-	if (!entry) return NULL;
+	if (!entry)
+		return NULL;
 	if (name)
 	{
 		if (!(entry->str = strdup(name)))
@@ -127,8 +140,10 @@ static struct applist *applist_entry_alloc(const char *name)
 }
 static struct applist *applist_add_unchecked(struct applist_head *head, const char *name)
 {
-	struct applist *entry = applist_entry_alloc(name);;
-	if (entry) LIST_INSERT_HEAD(head, entry, next);
+	struct applist *entry = applist_entry_alloc(name);
+	;
+	if (entry)
+		LIST_INSERT_HEAD(head, entry, next);
 	return entry;
 }
 static struct applist *applist_add_checked(struct applist_head *head, const char *name)
@@ -136,8 +151,6 @@ static struct applist *applist_add_checked(struct applist_head *head, const char
 	struct applist *entry = applist_search(head, name);
 	return entry ? entry : applist_add_unchecked(head, name);
 }
-
-
 
 #ifdef __CYGWIN__
 
@@ -150,11 +163,14 @@ static char *process_name_from_wide(LPCWSTR path)
 	int n;
 
 	for (p = path; *p; p++)
-		if (*p == L'\\' || *p == L'/') base = p + 1;
-	if (!*base) return NULL;
+		if (*p == L'\\' || *p == L'/')
+			base = p + 1;
+	if (!*base)
+		return NULL;
 
 	lower = malloc((wcslen(base) + 1) * sizeof(*lower));
-	if (!lower) return NULL;
+	if (!lower)
+		return NULL;
 	wcscpy(lower, base);
 	CharLowerBuffW(lower, (DWORD)wcslen(lower));
 	n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, lower, -1, NULL, 0, NULL, NULL);
@@ -177,14 +193,16 @@ static char *process_name_from_wide(LPCWSTR path)
 static char *normalize_process_name(const char *input)
 {
 	WCHAR wide[APP_PATH_MAX];
-	if (!input || !*input || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, -1, wide, APP_PATH_MAX)) return NULL;
+	if (!input || !*input || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, -1, wide, APP_PATH_MAX))
+		return NULL;
 	return process_name_from_wide(wide);
 }
 
 static bool applist_add_process(struct applist *list, const char *input)
 {
 	char *normalized = normalize_process_name(input);
-	if (!normalized) return false;
+	if (!normalized)
+		return false;
 	bool ok = strpool_add_checked(&list->items, normalized);
 	free(normalized);
 	return ok;
@@ -194,13 +212,11 @@ static bool applist_add_process(struct applist *list, const char *input)
 
 static bool applist_add_process(struct applist *list, const char *input)
 {
-	// not implemented
+	// as is - case sensitive
 	return strpool_add_checked(&list->items, input);
 }
 
-
 #endif
-
 
 static bool applist_load_file(struct applist *list, const char *filename)
 {
@@ -227,7 +243,8 @@ static bool applist_load_file(struct applist *list, const char *filename)
 			memmove(line, line + 3, strlen(line + 3) + 1);
 		first_line = false;
 		trim(line);
-		if (!*line || *line == '#') continue;
+		if (!*line || *line == '#')
+			continue;
 		if (!applist_add_process(list, line))
 		{
 			ok = false;
@@ -249,7 +266,8 @@ bool applist_add_spec(struct applist_head *head, const char *spec)
 	struct applist *list;
 	bool ok = true;
 
-	if (!spec || !(copy = strdup(spec))) return false;
+	if (!spec || !(copy = strdup(spec)))
+		return false;
 	sep = strchr(copy, ':');
 	if (!sep || sep == copy || !sep[1])
 	{
@@ -271,7 +289,8 @@ bool applist_add_spec(struct applist_head *head, const char *spec)
 		while (p)
 		{
 			char *end = strchr(p, ',');
-			if (end) *end = 0;
+			if (end)
+				*end = 0;
 			trim(p);
 			if (!*p || !applist_add_process(list, p))
 			{
@@ -285,62 +304,72 @@ bool applist_add_spec(struct applist_head *head, const char *spec)
 	return ok;
 }
 
-typedef struct {
-	uint32_t* ipv4;
+typedef struct
+{
+	uint32_t *ipv4;
 	size_t ipv4_count;
-	struct in6_addr* ipv6;
+	struct in6_addr *ipv6;
 	size_t ipv6_count;
 	uint64_t last_update_ms;
 } LocalIpCache;
 
-static LocalIpCache g_ip_cache = { NULL, 0, NULL, 0, 0 };
+static LocalIpCache g_ip_cache = {NULL, 0, NULL, 0, 0};
 
 static void UpdateLocalIpCache(void)
 {
 	uint64_t now = boottime_ms();
-	if (now - g_ip_cache.last_update_ms < 1000 && g_ip_cache.last_update_ms) return;
+	if (now - g_ip_cache.last_update_ms < 1000 && g_ip_cache.last_update_ms)
+		return;
 	g_ip_cache.last_update_ms = now;
 
-	struct ifaddrs* ifaddr = NULL;
-	if (getifaddrs(&ifaddr) == -1 || !ifaddr) return;
+	struct ifaddrs *ifaddr = NULL;
+	if (getifaddrs(&ifaddr) == -1 || !ifaddr)
+		return;
 
 	size_t v4_total = 0;
 	size_t v6_total = 0;
 
-	for (struct ifaddrs* ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next)
+	for (struct ifaddrs *ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next)
 	{
-		if (!ifa->ifa_addr) continue;
+		if (!ifa->ifa_addr)
+			continue;
 		int fam = ifa->ifa_addr->sa_family;
-		if (fam == AF_INET) v4_total++;
-		else if (fam == AF_INET6) v6_total++;
+		if (fam == AF_INET)
+			v4_total++;
+		else if (fam == AF_INET6)
+			v6_total++;
 	}
 
-	uint32_t* new_v4 = v4_total ? (uint32_t*)realloc(g_ip_cache.ipv4, v4_total * sizeof(uint32_t)) : NULL;
-	struct in6_addr* new_v6 = v6_total ? (struct in6_addr*)realloc(g_ip_cache.ipv6, v6_total * sizeof(struct in6_addr)) : NULL;
+	uint32_t *new_v4 = v4_total ? (uint32_t *)realloc(g_ip_cache.ipv4, v4_total * sizeof(uint32_t)) : NULL;
+	struct in6_addr *new_v6 = v6_total ? (struct in6_addr *)realloc(g_ip_cache.ipv6, v6_total * sizeof(struct in6_addr)) : NULL;
 
 	if ((v4_total == 0 || new_v4 != NULL) && (v6_total == 0 || new_v6 != NULL))
 	{
-		if (v4_total == 0) free(g_ip_cache.ipv4);
-		if (v6_total == 0) free(g_ip_cache.ipv6);
+		if (v4_total == 0)
+			free(g_ip_cache.ipv4);
+		if (v6_total == 0)
+			free(g_ip_cache.ipv6);
 
 		g_ip_cache.ipv4 = new_v4;
 		g_ip_cache.ipv6 = new_v6;
 		g_ip_cache.ipv4_count = 0;
 		g_ip_cache.ipv6_count = 0;
 
-		for (struct ifaddrs* ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next)
+		for (struct ifaddrs *ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next)
 		{
-			if (!ifa->ifa_addr) continue;
+			if (!ifa->ifa_addr)
+				continue;
 			int fam = ifa->ifa_addr->sa_family;
 
 			if (fam == AF_INET)
 			{
-				uint32_t addr = ((struct sockaddr_in*)ifa->ifa_addr)->sin_addr.s_addr;
-				if (addr) g_ip_cache.ipv4[g_ip_cache.ipv4_count++] = addr;
+				uint32_t addr = ((struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr;
+				if (addr)
+					g_ip_cache.ipv4[g_ip_cache.ipv4_count++] = addr;
 			}
 			else if (fam == AF_INET6)
 			{
-				g_ip_cache.ipv6[g_ip_cache.ipv6_count++] = ((struct sockaddr_in6*)ifa->ifa_addr)->sin6_addr;
+				g_ip_cache.ipv6[g_ip_cache.ipv6_count++] = ((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
 			}
 		}
 	}
@@ -357,19 +386,23 @@ static void ClearLocalIpCache(void)
 
 bool IsLocalIpv4(uint32_t ip_net_order)
 {
-	if ((ip_net_order & 0x000000FF) == 0x7F) return true; // 127.0.0.0/8
+	if ((ip_net_order & 0x000000FF) == 0x7F)
+		return true; // 127.0.0.0/8
 
 	UpdateLocalIpCache();
 
 	for (size_t i = 0; i < g_ip_cache.ipv4_count; i++)
-		if (g_ip_cache.ipv4[i] == ip_net_order) return true;
+		if (g_ip_cache.ipv4[i] == ip_net_order)
+			return true;
 	return false;
 }
-bool IsLocalIpv6(const void* ip6_bytes)
+bool IsLocalIpv6(const void *ip6_bytes)
 {
-	if (!ip6_bytes) return false;
+	if (!ip6_bytes)
+		return false;
 
-	if (IN6_IS_ADDR_LOOPBACK((const struct in6_addr*)ip6_bytes)) return true;
+	if (IN6_IS_ADDR_LOOPBACK((const struct in6_addr *)ip6_bytes))
+		return true;
 
 	UpdateLocalIpCache();
 
@@ -379,9 +412,8 @@ bool IsLocalIpv6(const void* ip6_bytes)
 	return false;
 }
 
-
-
 #ifdef __CYGWIN__
+
 static DWORD app_process_for_conn_tcp4(uint8_t l3proto, uint8_t l4proto, DWORD src_addr, DWORD dst_addr, uint16_t src_port, uint16_t dst_port)
 {
 	PMIB_TCPTABLE2 TcpTable = NULL;
@@ -404,7 +436,7 @@ static DWORD app_process_for_conn_tcp4(uint8_t l3proto, uint8_t l4proto, DWORD s
 		{
 			if (TcpTable->table[k].dwState != MIB_TCP_STATE_LISTEN &&
 				(b_src_local && TcpTable->table[k].dwLocalAddr == src_addr && TcpTable->table[k].dwLocalPort == src_port && TcpTable->table[k].dwRemoteAddr == dst_addr && TcpTable->table[k].dwRemotePort == dst_port ||
-				b_dst_local && TcpTable->table[k].dwLocalAddr == dst_addr && TcpTable->table[k].dwLocalPort == dst_port && TcpTable->table[k].dwRemoteAddr == src_addr && TcpTable->table[k].dwRemotePort == src_port))
+				 b_dst_local && TcpTable->table[k].dwLocalAddr == dst_addr && TcpTable->table[k].dwLocalPort == dst_port && TcpTable->table[k].dwRemoteAddr == src_addr && TcpTable->table[k].dwRemotePort == src_port))
 			{
 				Pid = TcpTable->table[k].dwOwningPid;
 				break;
@@ -415,9 +447,8 @@ static DWORD app_process_for_conn_tcp4(uint8_t l3proto, uint8_t l4proto, DWORD s
 			// check specific IP binds
 			for (k = 0; k < TcpTable->dwNumEntries; k++)
 			{
-				if (TcpTable->table[k].dwState == MIB_TCP_STATE_LISTEN && (
-					b_src_local && TcpTable->table[k].dwLocalAddr == src_addr && TcpTable->table[k].dwLocalPort == src_port ||
-					b_dst_local && TcpTable->table[k].dwLocalAddr == dst_addr && TcpTable->table[k].dwLocalPort == dst_port))
+				if (TcpTable->table[k].dwState == MIB_TCP_STATE_LISTEN && (b_src_local && TcpTable->table[k].dwLocalAddr == src_addr && TcpTable->table[k].dwLocalPort == src_port ||
+																		   b_dst_local && TcpTable->table[k].dwLocalAddr == dst_addr && TcpTable->table[k].dwLocalPort == dst_port))
 				{
 					Pid = TcpTable->table[k].dwOwningPid;
 					break;
@@ -428,9 +459,7 @@ static DWORD app_process_for_conn_tcp4(uint8_t l3proto, uint8_t l4proto, DWORD s
 				// then check 0.0.0.0 binds
 				for (k = 0; k < TcpTable->dwNumEntries; k++)
 				{
-					if (TcpTable->table[k].dwState == MIB_TCP_STATE_LISTEN && !TcpTable->table[k].dwLocalAddr && (
-						b_src_local && TcpTable->table[k].dwLocalPort == src_port ||
-						b_dst_local && TcpTable->table[k].dwLocalPort == dst_port))
+					if (TcpTable->table[k].dwState == MIB_TCP_STATE_LISTEN && !TcpTable->table[k].dwLocalAddr && (b_src_local && TcpTable->table[k].dwLocalPort == src_port || b_dst_local && TcpTable->table[k].dwLocalPort == dst_port))
 					{
 						Pid = TcpTable->table[k].dwOwningPid;
 						break;
@@ -486,7 +515,7 @@ static DWORD app_process_for_conn_udp4(uint8_t l3proto, uint8_t l4proto, DWORD s
 }
 static DWORD app_process_for_conn_tcp6(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
 {
-	static const uint8_t zero_ip6[16] = { 0 };
+	static const uint8_t zero_ip6[16] = {0};
 	PMIB_TCP6TABLE2 TcpTable = NULL;
 	ULONG res, bufSize = 0;
 	DWORD k, Pid;
@@ -507,7 +536,7 @@ static DWORD app_process_for_conn_tcp6(uint8_t l3proto, uint8_t l4proto, const v
 		{
 			if (TcpTable->table[k].State != MIB_TCP_STATE_LISTEN &&
 				(b_src_local && TcpTable->table[k].dwLocalPort == src_port && TcpTable->table[k].dwRemotePort == dst_port && !memcmp(&TcpTable->table[k].LocalAddr, src_addr, 16) && !memcmp(&TcpTable->table[k].RemoteAddr, dst_addr, 16) ||
-				b_dst_local && TcpTable->table[k].dwLocalPort == dst_port && TcpTable->table[k].dwRemotePort == src_port && !memcmp(&TcpTable->table[k].LocalAddr, dst_addr, 16) && !memcmp(&TcpTable->table[k].RemoteAddr, src_addr, 16)))
+				 b_dst_local && TcpTable->table[k].dwLocalPort == dst_port && TcpTable->table[k].dwRemotePort == src_port && !memcmp(&TcpTable->table[k].LocalAddr, dst_addr, 16) && !memcmp(&TcpTable->table[k].RemoteAddr, src_addr, 16)))
 			{
 				Pid = TcpTable->table[k].dwOwningPid;
 				break;
@@ -518,9 +547,8 @@ static DWORD app_process_for_conn_tcp6(uint8_t l3proto, uint8_t l4proto, const v
 			// check specific IP binds
 			for (k = 0; k < TcpTable->dwNumEntries; k++)
 			{
-				if (TcpTable->table[k].State == MIB_TCP_STATE_LISTEN && (
-					b_src_local && TcpTable->table[k].dwLocalPort == src_port && !memcmp(&TcpTable->table[k].LocalAddr, src_addr, 16) ||
-					b_dst_local && TcpTable->table[k].dwLocalPort == dst_port && !memcmp(&TcpTable->table[k].LocalAddr, dst_addr, 16)))
+				if (TcpTable->table[k].State == MIB_TCP_STATE_LISTEN && (b_src_local && TcpTable->table[k].dwLocalPort == src_port && !memcmp(&TcpTable->table[k].LocalAddr, src_addr, 16) ||
+																		 b_dst_local && TcpTable->table[k].dwLocalPort == dst_port && !memcmp(&TcpTable->table[k].LocalAddr, dst_addr, 16)))
 				{
 					Pid = TcpTable->table[k].dwOwningPid;
 					break;
@@ -531,9 +559,7 @@ static DWORD app_process_for_conn_tcp6(uint8_t l3proto, uint8_t l4proto, const v
 				// then check :: (in6addr_any) binds
 				for (k = 0; k < TcpTable->dwNumEntries; k++)
 				{
-					if (TcpTable->table[k].State == MIB_TCP_STATE_LISTEN && !memcmp(&TcpTable->table[k].LocalAddr, zero_ip6, 16) && (
-						b_src_local && TcpTable->table[k].dwLocalPort == src_port ||
-						b_dst_local && TcpTable->table[k].dwLocalPort == dst_port))
+					if (TcpTable->table[k].State == MIB_TCP_STATE_LISTEN && !memcmp(&TcpTable->table[k].LocalAddr, zero_ip6, 16) && (b_src_local && TcpTable->table[k].dwLocalPort == src_port || b_dst_local && TcpTable->table[k].dwLocalPort == dst_port))
 					{
 						Pid = TcpTable->table[k].dwOwningPid;
 						break;
@@ -547,7 +573,7 @@ static DWORD app_process_for_conn_tcp6(uint8_t l3proto, uint8_t l4proto, const v
 }
 static DWORD app_process_for_conn_udp6(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
 {
-	static const uint8_t zero_ip6[16] = { 0 };
+	static const uint8_t zero_ip6[16] = {0};
 	PMIB_UDP6TABLE_OWNER_PID UdpTable = NULL;
 	DWORD Pid, k, res, bufSize = 0;
 
@@ -577,9 +603,8 @@ static DWORD app_process_for_conn_udp6(uint8_t l3proto, uint8_t l4proto, const v
 			// then check :: (in6addr_any) binds
 			for (k = 0; k < UdpTable->dwNumEntries; k++)
 			{
-				if (!memcmp(UdpTable->table[k].ucLocalAddr, zero_ip6, 16) && (
-					b_src_local && UdpTable->table[k].dwLocalPort == src_port ||
-					b_dst_local && UdpTable->table[k].dwLocalPort == dst_port))
+				if (!memcmp(UdpTable->table[k].ucLocalAddr, zero_ip6, 16) && (b_src_local && UdpTable->table[k].dwLocalPort == src_port ||
+																			  b_dst_local && UdpTable->table[k].dwLocalPort == dst_port))
 				{
 					Pid = UdpTable->table[k].dwOwningPid;
 					break;
@@ -600,7 +625,8 @@ static char *process_name_for_pid(UINT32 pid)
 	NTSTATUS status;
 	char *name = NULL;
 
-	if (!pid) return NULL;
+	if (!pid)
+		return NULL;
 
 	memset(&info, 0, sizeof(info));
 	info.ProcessId = (HANDLE)(ULONG_PTR)pid;
@@ -613,7 +639,8 @@ static char *process_name_for_pid(UINT32 pid)
 	{
 		size_t alloc_bytes = (size_t)info.ImageName.MaximumLength + sizeof(WCHAR);
 		dyn_buf = malloc(alloc_bytes);
-		if (!dyn_buf) return NULL;
+		if (!dyn_buf)
+			return NULL;
 		buf = dyn_buf;
 		info.ImageName.Length = 0;
 		info.ImageName.Buffer = dyn_buf;
@@ -629,8 +656,6 @@ static char *process_name_for_pid(UINT32 pid)
 	free(dyn_buf);
 	return name;
 }
-
-
 
 // network byte order !
 char *app_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
@@ -664,6 +689,330 @@ char *app_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_add
 	return Pid ? process_name_for_pid(Pid) : NULL;
 }
 
+void app_cleanup(void)
+{
+	ClearLocalIpCache();
+}
+
+#elif defined(__linux__)
+
+struct diag_query_ctx
+{
+	uint32_t src_ip[4];		// network byte order
+	uint8_t addrsize;		// 4 or 16
+	bool listening;			// compare returned id with src/dst
+	bool found, exact_match;	// out
+	uint32_t found_inode;		// out
+};
+
+static int parse_diag_cb(const struct nlmsghdr *nlh, void *data)
+{
+	struct diag_query_ctx *ctx = data;
+	struct inet_diag_msg *msg = mnl_nlmsg_get_payload(nlh);
+
+	if (nlh->nlmsg_len < MNL_NLMSG_HDRLEN + sizeof(*msg))
+		return MNL_CB_ERROR;
+
+	//printf("NLM_CB ! src=%08X:%u dst=%08X:%u states=%08X\n", *(uint32_t*)msg->id.idiag_src, htons(msg->id.idiag_sport), *(uint32_t*)msg->id.idiag_dst, htons(msg->id.idiag_dport), msg->idiag_state);
+
+	// in NLM_F_DUMP mode kernel compares only ports, not addresses
+	// without NLM_F_DUMP kernel compares ports and addresses
+	// ports are alway filtered in request, no need to compare
+	if (!ctx->listening || !memcmp(msg->id.idiag_src, ctx->src_ip, ctx->addrsize))
+	{
+		ctx->found_inode = msg->idiag_inode;
+		ctx->found = ctx->exact_match = true;
+		return MNL_CB_STOP;
+	}
+
+	ctx->found = true;
+	// do not MNL_CB_STOP because of possible future exact bind
+	return MNL_CB_OK;
+}
+
+static int query_sock_diag(
+	struct mnl_socket *nl,
+	uint8_t l3proto, uint8_t l4proto,
+	const void *src_ip, uint16_t src_port,
+	const void *dst_ip, uint16_t dst_port,
+	bool listen_only, uint32_t *inode_out)
+{
+	char buf[MNL_SOCKET_BUFFER_SIZE];
+	uint8_t addrsize = l3proto == IPPROTO_IPV6 ? 16 : 4;
+	struct nlmsghdr *nlh = mnl_nlmsg_put_header(buf);
+	nlh->nlmsg_type = SOCK_DIAG_BY_FAMILY; // requires kernel 3.3+
+	nlh->nlmsg_flags = NLM_F_REQUEST;
+
+	struct inet_diag_req_v2 *req = mnl_nlmsg_put_extra_header(nlh, sizeof(*req));
+	memset(req, 0, sizeof(*req));
+	req->sdiag_family = l3proto==IPPROTO_IPV6 ? AF_INET6 : AF_INET;
+	req->sdiag_protocol = l4proto;
+
+	if (listen_only)
+	{
+		// in NLM_F_DUMP mode kernel filters only by sport and dport
+		nlh->nlmsg_flags |= NLM_F_DUMP;
+		// listening UDP state translates to TCP_CLOSE
+		req->idiag_states = l4proto==IPPROTO_TCP ? (1 << TCP_LISTEN) : (1 << TCP_CLOSE);
+		req->id.idiag_sport = src_port;
+		memcpy(req->id.idiag_src, src_ip, addrsize);
+	}
+	else
+	{
+		//printf("req SRC %08X:%u DST %08X:%u",*(uint32_t*)src_ip,htons(src_port),*(uint32_t*)dst_ip,htons(dst_port));
+
+		// Linux BUG !! udp search without NLM_F_DUMP requires inverted tuple (src<>dst exchanged)
+		// they decided not to fix it since 3.3 not to break user mode API
+		if (l4proto==IPPROTO_UDP)
+		{
+			req->id.idiag_sport = dst_port;
+			memcpy(req->id.idiag_src, dst_ip, addrsize);
+			req->id.idiag_dport = src_port;
+			memcpy(req->id.idiag_dst, src_ip, addrsize);
+
+			req->idiag_states = ~(1 << TCP_CLOSE);
+		}
+		else
+		{
+			req->id.idiag_sport = src_port;
+			memcpy(req->id.idiag_src, src_ip, addrsize);
+			req->id.idiag_dport = dst_port;
+			memcpy(req->id.idiag_dst, dst_ip, addrsize);
+
+			req->idiag_states = ~(1 << TCP_LISTEN);
+		}
+	}
+
+
+	req->id.idiag_cookie[0] = req->id.idiag_cookie[1] = INET_DIAG_NOCOOKIE;
+
+	if (mnl_socket_sendto(nl, nlh, nlh->nlmsg_len) < 0)
+		return -1;
+
+	struct diag_query_ctx ctx = {.found = false, .exact_match = false};
+	if (listen_only)
+	{
+		ctx.listening = true;
+	}
+	else
+	{
+		ctx.listening = false;
+		ctx.addrsize = addrsize;
+		memcpy(ctx.src_ip, src_ip, addrsize);
+	}
+
+	int ret;
+	while ((ret = mnl_socket_recvfrom(nl, buf, sizeof(buf))) > 0)
+	{
+		ret = mnl_cb_run(buf, ret, 0, 0, parse_diag_cb, &ctx);
+		if (ret <= MNL_CB_STOP)
+			break;
+	}
+
+	if (ctx.found)
+	{
+		*inode_out = ctx.found_inode;
+		return 0;
+	}
+	return -ENOENT;
+}
+
+// ipv4 uint32_t => ::ffff:a.b.c.d
+static void make_v4_mapped_v6(const void *v4_ip, uint32_t v6_out[4])
+{
+	v6_out[0] = 0;
+	v6_out[1] = 0;
+	v6_out[2] = htonl(0x0000ffff);
+	memcpy(v6_out+3,v4_ip,4);
+}
+
+static int get_socket_inode(
+	uint8_t l3proto,
+	uint8_t l4proto,
+	const void *local_ip, uint16_t local_port,
+	const void *remote_ip, uint16_t remote_port,
+	uint32_t *inode_out)
+{
+	struct mnl_socket *nl = mnl_socket_open(NETLINK_SOCK_DIAG);
+	if (!nl) return -1;
+	if (mnl_socket_bind(nl, 0, MNL_SOCKET_AUTOPID) < 0)
+	{
+		mnl_socket_close(nl);
+		return -1;
+	}
+
+	// exact connection search
+	int rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, remote_ip, remote_port, 0, inode_out);
+
+	// listening endpoint search
+	if (rc < 0)
+		rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, NULL, 0, 1, inode_out);
+
+	// ipv4 fallback to ::ffff:a.b.c.d
+	if (rc < 0 && l3proto == IPPROTO_IP)
+	{
+		uint32_t local_ip_v6[4];
+		make_v4_mapped_v6(local_ip, local_ip_v6);
+		rc = query_sock_diag(nl, IPPROTO_IPV6, l4proto, local_ip_v6, local_port, NULL, 0, 1, inode_out);
+	}
+
+	mnl_socket_close(nl);
+	return rc;
+}
+
+
+static char *read_proc_comm(pid_t pid)
+{
+	char path[24], *s, fn[PATH_MAX];
+	ssize_t sz;
+
+	snprintf(path, sizeof(path), "/proc/%d/exe", pid);
+	sz = readlink(path, fn, sizeof(fn)-1);
+	if (sz>0)
+	{
+		fn[sz]=0;
+		s = basename(fn);
+		if (*s) return strdup(s);
+	}
+
+	// fallback to comm
+	snprintf(path, sizeof(path), "/proc/%d/comm", pid);
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return NULL;
+	sz = read(fd, fn, sizeof(fn) - 1);
+	close(fd);
+	if (sz <= 0) return NULL;
+	if (fn[sz-1] == '\n')
+	{
+		sz--;
+		if (!sz) return NULL;
+	}
+	fn[sz]=0;
+	return strdup(fn);
+}
+
+
+// requires CAP_SYS_PTRACE for not owned processes
+// VERY SLOW !!!
+static pid_t find_process_by_inode(uint32_t target_inode)
+{
+	if (!target_inode) return 0;
+
+	pid_t pid;
+	char target_link[24];
+	int target_len = snprintf(target_link, sizeof(target_link), "socket:[%u]", target_inode);
+
+	DIR *proc_dir = opendir("/proc");
+	if (!proc_dir) return 0;
+	int proc_fd = dirfd(proc_dir);
+
+	struct dirent *proc_ent;
+
+	pid=0;
+	while ((proc_ent = readdir(proc_dir)))
+	{
+		if (proc_ent->d_type != DT_DIR && proc_ent->d_type != DT_UNKNOWN)
+			continue;
+		if (!is_numeric(proc_ent->d_name))
+			continue;
+
+		char fd_dir_path[64];
+		snprintf(fd_dir_path, sizeof(fd_dir_path), "%s/fd", proc_ent->d_name);
+
+		int fd_dir_fd = openat(proc_fd, fd_dir_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+		if (fd_dir_fd < 0) continue;
+
+		DIR *fd_dir = fdopendir(fd_dir_fd);
+		if (!fd_dir)
+		{
+			close(fd_dir_fd);
+			continue;
+		}
+
+		struct dirent *fd_ent;
+		char link_buf[64];
+
+		while ((fd_ent = readdir(fd_dir)) != NULL)
+		{
+			if (fd_ent->d_name[0] == '.')
+				continue;
+
+			ssize_t len = readlinkat(fd_dir_fd, fd_ent->d_name, link_buf, sizeof(link_buf) - 1);
+			if (len == target_len)
+			{
+				link_buf[len] = '\0';
+				if (memcmp(link_buf, target_link, target_len) == 0)
+				{
+					pid = (pid_t)strtol(proc_ent->d_name, NULL, 10);
+					break;
+				}
+			}
+		}
+
+		closedir(fd_dir); // autocloses fd_dir_fd
+		if (pid) break;
+	}
+
+	closedir(proc_dir);
+	return pid;
+}
+
+
+// network byte order !
+char *app_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_addr, const void *dst_addr, uint16_t src_port, uint16_t dst_port)
+{
+	// safety check
+	if (l3proto != IPPROTO_IP && l3proto!=IPPROTO_IPV6 || l4proto!=IPPROTO_TCP && l4proto!=IPPROTO_UDP)
+		return NULL;
+
+	uint32_t inode;
+	bool b_src_local, b_dst_local;
+	uint16_t lport, rport;
+	const void *laddr, *raddr;
+
+	if (l3proto == IPPROTO_IP)
+	{
+		b_src_local = IsLocalIpv4(*(uint32_t*)src_addr);
+		b_dst_local = IsLocalIpv4(*(uint32_t*)dst_addr);
+	}
+	else
+	{
+		b_src_local = IsLocalIpv6(src_addr);
+		b_dst_local = IsLocalIpv6(dst_addr);
+	}
+
+	if (!b_src_local && !b_dst_local)
+		return NULL; // forwarded
+
+	//printf("src_local %u dst_local %u\n",b_src_local,b_dst_local);
+
+	if (b_src_local)
+	{
+		lport = src_port;
+		rport = dst_port;
+		laddr = src_addr;
+		raddr = dst_addr;
+	}
+	else
+	{
+		lport = dst_port;
+		rport = src_port;
+		laddr = dst_addr;
+		raddr = src_addr;
+	}
+
+	int r = get_socket_inode(l3proto, l4proto, laddr, lport, raddr, rport, &inode);
+
+	if (!r)
+	{
+		pid_t pid = find_process_by_inode(inode);
+		if (pid) return read_proc_comm(pid);
+	}
+
+	return NULL;
+}
+
 
 void app_cleanup(void)
 {
@@ -682,8 +1031,6 @@ void app_cleanup(void)
 	// not implemented
 }
 
-
 #endif
-
 
 #endif

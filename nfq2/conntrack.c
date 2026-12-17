@@ -95,7 +95,9 @@ bool ConntrackExtractConn(t_conn *c, bool bReverse, const struct dissect *dis)
 	}
 	else
 		return false;
+
 	extract_ports(dis->tcp, dis->udp, &c->l4proto, bReverse ? &c->dport : &c->sport, bReverse ? &c->sport : &c->dport);
+
 	return c->l4proto!=IPPROTO_NONE;
 }
 

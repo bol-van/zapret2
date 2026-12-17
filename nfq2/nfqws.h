@@ -6,7 +6,7 @@
 #define HAS_FILTER_SSID 1
 #endif
 
-#if defined(__CYGWIN__) && !defined(HAS_APPLIST)
+#if (defined(__CYGWIN__) || defined(__linux__)) && !defined(HAS_APPLIST)
 #define HAS_APPLIST 1
 #endif
 

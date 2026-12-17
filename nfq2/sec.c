@@ -131,12 +131,6 @@ SYS_rmdir,
 #ifdef SYS_readdir
 SYS_readdir,
 #endif
-#ifdef SYS_getdents
-SYS_getdents,
-#endif
-#ifdef SYS_getdents64
-SYS_getdents64,
-#endif
 #ifdef SYS_process_vm_readv
 SYS_process_vm_readv,
 #endif
@@ -156,6 +150,17 @@ SYS_kill, SYS_ptrace
 };
 #define BLOCKED_SYSCALL_COUNT (sizeof(blocked_syscalls)/sizeof(*blocked_syscalls))
 
+static long blocked_dirlist[] = {
+#ifdef SYS_getdents
+SYS_getdents,
+#endif
+#ifdef SYS_getdents64
+SYS_getdents64,
+#endif
+};
+
+#define BLOCKED_DIRLIST_COUNT (sizeof(blocked_dirlist)/sizeof(*blocked_dirlist))
+
 static void set_filter(struct sock_filter *filter, __u16 code, __u8 jt, __u8 jf, __u32 k)
 {
 	filter->code = code;
@@ -164,7 +169,7 @@ static void set_filter(struct sock_filter *filter, __u16 code, __u8 jt, __u8 jf,
 	filter->k = k;
 }
 // deny all blocked syscalls
-static bool set_seccomp(void)
+static bool set_seccomp(bool need_dir)
 {
 #ifdef __X32_SYSCALL_BIT
  #define SECCOMP_PROG_SIZE (6 + BLOCKED_SYSCALL_COUNT)
@@ -193,16 +198,20 @@ static bool set_seccomp(void)
 	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JGT + BPF_K, 2 + BLOCKED_SYSCALL_COUNT, 0, 2); // 1 - stdout, 2 - stderr. greater are bad
 	set_filter(&prog.filter[idx++], BPF_LD + BPF_W + BPF_ABS, 0, 0, syscall_nr); // reload syscall_nr
 */
+	int total_blocked = BLOCKED_SYSCALL_COUNT;
+	if (!need_dir) total_blocked += BLOCKED_DIRLIST_COUNT;
 	for(i=0 ; i<BLOCKED_SYSCALL_COUNT ; i++)
-	{
-		set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, BLOCKED_SYSCALL_COUNT-i, 0, blocked_syscalls[i]);
-	}
+		set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, total_blocked - i, 0, blocked_syscalls[i]);
+	if (!need_dir)
+		for(i=0 ; i<BLOCKED_DIRLIST_COUNT ; i++)
+			set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, BLOCKED_DIRLIST_COUNT - i, 0, blocked_dirlist[i]);
+
 	set_filter(&prog.filter[idx++], BPF_RET + BPF_K, 0, 0, SECCOMP_RET_ALLOW); // success case
 	set_filter(&prog.filter[idx++], BPF_RET + BPF_K, 0, 0, SECCOMP_RET_KILL); // fail case
 	return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) >= 0;
 }
 
-bool sec_harden(void)
+bool sec_harden(bool need_dir)
 {
 	bool bRes = true;
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
@@ -211,7 +220,7 @@ bool sec_harden(void)
 		bRes = false;
 	}
 #if ARCH_NR!=0
-	if (!set_seccomp())
+	if (!set_seccomp(need_dir))
 	{
 		DLOG_PERROR("seccomp");
 		if (errno==EINVAL) DLOG_ERR("seccomp: this can be safely ignored if kernel does not support seccomp\n");
@@ -259,9 +268,12 @@ int getmaxcap(void)
 	return maxcap;
 
 }
-bool dropcaps(void)
+bool dropcaps(bool need_net_admin, bool need_ptrace)
 {
-	uint64_t caps = (1ULL<<CAP_NET_ADMIN)|(1ULL<<CAP_NET_RAW);
+	uint64_t caps =
+		(1ULL<<CAP_NET_RAW) |
+		(need_net_admin ? (1ULL<<CAP_NET_ADMIN) : 0) |
+		(need_ptrace ? (1ULL<<CAP_SYS_PTRACE) | (1ULL<<CAP_DAC_READ_SEARCH) : 0);
 	int maxcap = getmaxcap();
 
 	if (setpcap(caps|(1ULL<<CAP_SETPCAP)))
@@ -304,14 +316,6 @@ static bool is_setgroups_denied(void)
 		if (strncmp(buf, "deny", 4) == 0) return true;
 	}
 	return false;
-}
-
-#else
-
-bool sec_harden(void)
-{
-	// noop
-	return true;
 }
 
 #endif

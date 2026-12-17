@@ -461,7 +461,15 @@ static int nfq_main(void)
 		return 1;
 	}
 
-	if (params.droproot && !droproot(params.uid, params.user, params.gid, params.gid_count) || !params.no_sandbox && !dropcaps())
+	if (params.droproot &&
+		!droproot(params.uid, params.user, params.gid, params.gid_count) ||
+		!params.no_sandbox && !dropcaps(params.intercept,
+#if HAS_APPLIST == 1
+			params.applist_present
+#else
+			false
+#endif
+	))
 		goto err;
 	print_id();
 	if (params.droproot && !test_list_files())
@@ -471,7 +479,11 @@ static int nfq_main(void)
 
 	if (!params.no_sandbox)
 	{
-		sec_harden();
+#if HAS_APPLIST == 1
+		sec_harden(params.applist_present);
+#else
+		sec_harden(false);
+#endif
 
 		DLOG_CONDUP("initializing raw sockets bind-fix4=%u bind-fix6=%u\n", params.bind_fix4, params.bind_fix6);
 		if (!rawsend_preinit(params.bind_fix4, params.bind_fix6))
@@ -3410,6 +3422,21 @@ fmark_err:
 		if (!filter_defaults(dp)) exit_clean(1);
 		LuaDesyncDebug(dp,"profile");
 	}
+
+#if defined(__linux__) && HAS_APPLIST == 1
+	if (params.applist_present && kernel_version()<KERNEL_VERSION(3, 3, 0))
+	{
+		DLOG_ERR("applists require linux kernel 3.3+\n");
+		exit_clean(1);
+	}
+#endif
+
+#if HAS_APPLIST == 1
+	// no applists in no intercept mode
+	if (!params.intercept) params.applist_present = false;
+#endif
+
+
 	LIST_FOREACH(dpl, &params.desync_templates, next)
 	{
 		dp = &dpl->dp;
@@ -3523,18 +3550,26 @@ fmark_err:
 	}
 #endif
 
-	bool bWarnEmpty = false;
+	bool bWarned = false;
+#if defined(__linux__) && HAS_APPLIST == 1
+	if (params.applist_present)
+	{
+		bWarned = true;
+		DLOG_CONDUP("WARNING ! applist feature forces to relax sandbox restrictions\nWARNING ! Lua code can read any files in the system and list all directories\n");
+	}
+#endif
+
 	LIST_FOREACH(dpl, &params.desync_profiles, next)
 	{
 		dp = &dpl->dp;
 		// profile 0 and last profile can be empty with no impact
 		if (dp->n && dp->n<desync_profile_count && dp_empty_filter(dp))
 		{
-			bWarnEmpty = true;
+			bWarned = true;
 			DLOG_CONDUP("WARNING ! Profile %u (%s) has empty filter. Everything after this profile is unreachable.\n",dp->n,PROFILE_NAME(dp));
 		}
 	}
-	if (bWarnEmpty) DLOG_CONDUP("\n");
+	if (bWarned) DLOG_CONDUP("\n");
 
 	if (bDry)
 	{
@@ -3544,7 +3579,11 @@ fmark_err:
 			if (!droproot(params.uid, params.user, params.gid, params.gid_count))
 				exit_clean(1);
 #ifdef __linux__
-			if (!dropcaps())
+#if HAS_APPLIST==1
+			if (!dropcaps(params.intercept, params.applist_present))
+#else
+			if (!dropcaps(params.intercept, false))
+#endif
 				exit_clean(1);
 #endif
 			print_id();
