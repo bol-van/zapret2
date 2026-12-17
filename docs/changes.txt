@@ -394,3 +394,4 @@ v0.9.4.3
 
 * nfqws2: linenoise and partial luaposix static modules available in --interpreter mode
 * nfqws2: applist filter
+* nfqws2: EXE env variable
