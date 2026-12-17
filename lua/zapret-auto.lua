@@ -456,7 +456,7 @@ function cond_lua(desync)
 	if not desync.arg.cond_code then
 		error("cond_lua: no 'cond_code' parameter")
 	end
-	local fname = desync.func_instance.."_cond_cond_code"
+	local fname = desync.func_instance.."_cond_code"
 	if not _G[fname] then
 		local err
 		_G[fname], err = load(desync.arg.cond_code, fname)
