@@ -632,6 +632,9 @@ ex:
 	wlan_info_deinit();
 #endif
 	rawsend_cleanup();
+#if HAS_APPLIST == 1
+	app_cleanup();
+#endif
 	return res;
 }
 
