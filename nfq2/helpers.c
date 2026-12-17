@@ -667,19 +667,36 @@ void close_std_and_exit(int code)
 
 bool set_env_exedir(const char *argv0)
 {
-	char *s, *d;
+	char *s, *d, *base, *exe;
 	bool bOK = false;
-	if ((s = strdup(argv0)))
+
+#if defined(__linux__) || defined(__CYGWIN__)
+	s = realpath("/proc/self/exe", NULL);
+	if (!s)
+#endif
+		s = strdup(argv0);
+	if (!s) return false;
+
+	base = basename(s);
+	if ((d = dirname(s)))
 	{
-		if ((d = dirname(s)))
+		char d_abs[PATH_MAX];
+		if (realpath(d, d_abs))
+			d=d_abs;
+		size_t ldir = strlen(d);
+		size_t lbase = strlen(base);
+		if ((exe = malloc(ldir+lbase+2)))
 		{
-			char d_abs[PATH_MAX];
-			if (realpath(d, d_abs))
-				d=d_abs;
-			bOK = !setenv("EXEDIR", d, 1);
+			memcpy(exe,d,ldir);
+			exe[ldir]='/';
+			memcpy(exe+ldir+1,base,lbase);
+			exe[ldir+lbase+1]=0;
+
+			bOK = !setenv("EXEDIR", d, 1) && !setenv("EXE", exe, 1);
+			free(exe);
 		}
-		free(s);
 	}
+	free(s);
 	return bOK;
 }
 
