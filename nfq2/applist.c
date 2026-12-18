@@ -34,7 +34,12 @@ typedef struct in6_addr IN6_ADDR, *PIN6_ADDR, *LPIN6_ADDR;
 #endif
 
 #include <errno.h>
+
+#ifdef __ANDROID__
+#include "andr/ifaddrs.h"
+#else
 #include <ifaddrs.h>
+#endif
 
 #include "helpers.h"
 #include "params.h"

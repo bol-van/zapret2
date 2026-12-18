@@ -28,11 +28,14 @@ Name of controlling terminal.
 static int
 Pctermid(lua_State *L)
 {
-	char b[L_ctermid];
 	checknargs(L, 0);
+#ifdef __ANDROID__
+	return pushstringresult("/dev/tty");
+#else
+	char b[L_ctermid];
 	return pushstringresult(ctermid(b));
+#endif
 }
-
 
 /***
 File descriptor corresponding to a Lua file object.
