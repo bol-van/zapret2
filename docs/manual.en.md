@@ -1118,6 +1118,9 @@ Linux:
 - Enables a seccomp filter that prohibits `exec` and several file operations - reading directory contents, creating/deleting directories, creating special files (links, devices), `chmod`, `chown`, sending signals (`kill`), and `ptrace`.
 In the event of a violation, the process is terminated. If the kernel does not support seccomp, a warning is displayed, but execution continues.
 
+> [!CAUTION]
+> When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
+
 Windows:
 
 - While the `WinDivert` driver requires administrator privileges, the `winws2` process sets its own integrity level to Low Mandatory Level after initialization. This prevents write access to almost all files and objects protected by a security descriptor. The process can no longer manage services or perform privileged actions. However, the Administrators group remains in the process token, so nothing prevents reading most files if they are accessible to Administrators. Lua lacks built-in tools for reading directory contents, making it difficult for an attacker to discover files of interest.
