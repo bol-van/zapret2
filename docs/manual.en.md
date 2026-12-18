@@ -967,6 +967,15 @@ This technique also works when importing templates.
 
 For situations where a process is either "known" or "unknown" there is a separate, independent filter: `--filter-app-status=known|unknown`.
 
+If you have multiple profiles and need to completely exclude certain processes from processing,
+create an empty profile first, using a filter to target those specific processes.
+If you only want to include certain processes, use the same approach with the `--filter-applist-neg` option.
+If a process is unknown, the profile using `--filter-applist` will not be selected, and the search will continue.
+To filter out packets that lack a conntrack entry and consequently have an unknown associated process create a second,
+empty profile using `--filter-app-status=unknown`.
+This ensures that only packets from the processes you care about will reach the third profile.
+Everything else will be caught by the first or second profiles which perform no actions.
+
 In Windows, the process name is determined by scanning the netstat table to find a match for the endpoint of an established connection or a listener.
 
 In Linux, support for applists is available starting from kernel version 3.3.
@@ -1001,15 +1010,6 @@ However, if there is network scanning activity attempting to establish a large n
 or a high number of processes in Linux - the program may impose a noticeable CPU load, especially on less powerful systems.
 This also can lead to micro-freezes in network activity as traffic is queued.
 If no applist filters are configured, the scanning of process names is disabled to avoid unnecessary resource consumption.
-
-If you have multiple profiles and need to completely exclude certain processes from processing,
-create an empty profile first, using a filter to target those specific processes.
-If you only want to include certain processes, use the same approach with the `--filter-applist-neg` option.
-If a process is unknown, the profile using `--filter-applist` will not be selected, and the search will continue.
-To filter out packets that lack a conntrack entry and consequently have an unknown associated process create a second,
-empty profile using `--filter-app-status=unknown`.
-This ensures that only packets from the processes you care about will reach the third profile.
-Everything else will be caught by the first or second profiles which perform no actions.
 
 ## Server mode
 
