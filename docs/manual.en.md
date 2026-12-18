@@ -1160,6 +1160,9 @@ For simple scripts shell is enough but shell programming becomes nightmare when 
 You can use 'os.execute' to launch the engine and test tools.
 If nfqws2 is linked dynamically you can load any external Lua modules.
 
+System environment variables `EXEDIR` and `EXE` contain program directory and executable name.
+They can be retrieved using `os.getenv`.
+This means you won’t have to reinvent the wheel when you need to launch an intercept instance from a script instance.
 
 ### Builtin modules
 
