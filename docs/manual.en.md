@@ -989,6 +989,8 @@ Every android app has its own UID. You should write iptables with UID filter.
 
 Same thing is true for classic Linux daemons. Better to run them under separate UID and write ip/nf tables UID filter.
 
+Applists were designed for desktop systems where most processes run under the same user UID.
+
 First, the system checks which IP address belongs to the local host.
 If neither IP is local, the process name cannot be determined, as the packet is being forwarded.
 Otherwise, a request is sent via netlink to retrieve the connection's inode.
