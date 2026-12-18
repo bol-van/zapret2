@@ -703,6 +703,7 @@ struct diag_query_ctx
 	bool listening;			// compare returned id with src/dst
 	bool found, exact_match;	// out
 	uint32_t found_inode;		// out
+	uid_t found_uid;		// out
 };
 
 static int parse_diag_cb(const struct nlmsghdr *nlh, void *data)
@@ -715,12 +716,14 @@ static int parse_diag_cb(const struct nlmsghdr *nlh, void *data)
 
 	//printf("NLM_CB ! src=%08X:%u dst=%08X:%u states=%08X\n", *(uint32_t*)msg->id.idiag_src, htons(msg->id.idiag_sport), *(uint32_t*)msg->id.idiag_dst, htons(msg->id.idiag_dport), msg->idiag_state);
 
+	ctx->found_inode = msg->idiag_inode;
+	ctx->found_uid = msg->idiag_uid;
+
 	// in NLM_F_DUMP mode kernel compares only ports, not addresses
 	// without NLM_F_DUMP kernel compares ports and addresses
 	// ports are alway filtered in request, no need to compare
 	if (!ctx->listening || !memcmp(msg->id.idiag_src, ctx->src_ip, ctx->addrsize))
 	{
-		ctx->found_inode = msg->idiag_inode;
 		ctx->found = ctx->exact_match = true;
 		return MNL_CB_STOP;
 	}
@@ -735,7 +738,7 @@ static int query_sock_diag(
 	uint8_t l3proto, uint8_t l4proto,
 	const void *src_ip, uint16_t src_port,
 	const void *dst_ip, uint16_t dst_port,
-	bool listen_only, uint32_t *inode_out)
+	bool listen_only, uint32_t *inode_out, uid_t *uid_out)
 {
 	char buf[MNL_SOCKET_BUFFER_SIZE];
 	uint8_t addrsize = l3proto == IPPROTO_IPV6 ? 16 : 4;
@@ -812,6 +815,7 @@ static int query_sock_diag(
 	if (ctx.found)
 	{
 		*inode_out = ctx.found_inode;
+		*uid_out = ctx.found_uid;
 		return 0;
 	}
 	return -ENOENT;
@@ -826,12 +830,12 @@ static void make_v4_mapped_v6(const void *v4_ip, uint32_t v6_out[4])
 	memcpy(v6_out+3,v4_ip,4);
 }
 
-static int get_socket_inode(
+static int get_socket_info(
 	uint8_t l3proto,
 	uint8_t l4proto,
 	const void *local_ip, uint16_t local_port,
 	const void *remote_ip, uint16_t remote_port,
-	uint32_t *inode_out)
+	uint32_t *inode_out, uid_t *uid_out)
 {
 	struct mnl_socket *nl = mnl_socket_open(NETLINK_SOCK_DIAG);
 	if (!nl) return -1;
@@ -842,18 +846,18 @@ static int get_socket_inode(
 	}
 
 	// exact connection search
-	int rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, remote_ip, remote_port, 0, inode_out);
+	int rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, remote_ip, remote_port, 0, inode_out, uid_out);
 
 	// listening endpoint search
 	if (rc < 0)
-		rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, NULL, 0, 1, inode_out);
+		rc = query_sock_diag(nl, l3proto, l4proto, local_ip, local_port, NULL, 0, 1, inode_out, uid_out);
 
 	// ipv4 fallback to ::ffff:a.b.c.d
 	if (rc < 0 && l3proto == IPPROTO_IP)
 	{
 		uint32_t local_ip_v6[4];
 		make_v4_mapped_v6(local_ip, local_ip_v6);
-		rc = query_sock_diag(nl, IPPROTO_IPV6, l4proto, local_ip_v6, local_port, NULL, 0, 1, inode_out);
+		rc = query_sock_diag(nl, IPPROTO_IPV6, l4proto, local_ip_v6, local_port, NULL, 0, 1, inode_out, uid_out);
 	}
 
 	mnl_socket_close(nl);
@@ -894,7 +898,7 @@ static char *read_proc_comm(pid_t pid)
 
 // requires CAP_SYS_PTRACE for not owned processes
 // VERY SLOW !!!
-static pid_t find_process_by_inode(uint32_t target_inode)
+static pid_t find_process(uint32_t target_inode, uid_t uid)
 {
 	if (!target_inode) return 0;
 
@@ -907,6 +911,7 @@ static pid_t find_process_by_inode(uint32_t target_inode)
 	int proc_fd = dirfd(proc_dir);
 
 	struct dirent *proc_ent;
+	struct stat st;
 
 	pid=0;
 	while ((proc_ent = readdir(proc_dir)))
@@ -920,8 +925,14 @@ static pid_t find_process_by_inode(uint32_t target_inode)
 		snprintf(fd_dir_path, sizeof(fd_dir_path), "%s/fd", proc_ent->d_name);
 
 		int fd_dir_fd = openat(proc_fd, fd_dir_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-
 		if (fd_dir_fd < 0) continue;
+
+		// filter by uid - save cpu time
+		if (fstat(fd_dir_fd, &st) || st.st_uid != uid)
+		{
+			close(fd_dir_fd);
+			continue;
+		}
 
 		DIR *fd_dir = fdopendir(fd_dir_fd);
 		if (!fd_dir)
@@ -933,7 +944,7 @@ static pid_t find_process_by_inode(uint32_t target_inode)
 		struct dirent *fd_ent;
 		char link_buf[64];
 
-		while ((fd_ent = readdir(fd_dir)) != NULL)
+		while ((fd_ent = readdir(fd_dir)))
 		{
 			if (fd_ent->d_name[0] == '.')
 				continue;
@@ -950,7 +961,7 @@ static pid_t find_process_by_inode(uint32_t target_inode)
 			}
 		}
 
-		closedir(fd_dir); // autocloses fd_dir_fd
+		closedir(fd_dir);
 		if (pid) break;
 	}
 
@@ -967,6 +978,7 @@ char *app_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_add
 		return NULL;
 
 	uint32_t inode;
+	uid_t uid;
 	bool b_src_local, b_dst_local;
 	uint16_t lport, rport;
 	const void *laddr, *raddr;
@@ -1002,11 +1014,11 @@ char *app_process_for_conn(uint8_t l3proto, uint8_t l4proto, const void *src_add
 		raddr = src_addr;
 	}
 
-	int r = get_socket_inode(l3proto, l4proto, laddr, lport, raddr, rport, &inode);
+	int r = get_socket_info(l3proto, l4proto, laddr, lport, raddr, rport, &inode, &uid);
 
 	if (!r)
 	{
-		pid_t pid = find_process_by_inode(inode);
+		pid_t pid = find_process(inode, uid);
 		if (pid) return read_proc_comm(pid);
 	}
 
