@@ -980,6 +980,14 @@ In Windows, the process name is determined by scanning the netstat table to find
 
 In Linux, support for applists is available starting from kernel version 3.3.
 On older kernels, `nfqws2` will refuse to start if applist-based filters are configured.
+
+Kernel modules `tcp_diag`, `udp_diag` or kernel config `CONFIG_INET_TCP_DIAG=y`, `CONFIG_INET_UDP_DIAG=y` are required.
+Openwrt lacks them by default - you must install `kmod-inet-diag` package. However, using applist on a router is meaningles.
+
+Standard android kernel include required config options by default but using applists on Android is also a bad idea.
+Every android app has its own UID. You should write iptables with UID filter.
+Same thing is true for classic Linux daemons. Better to run them under separate UID and write ip/nf tables UID filter.
+
 First, the system checks which IP address belongs to the local host.
 If neither IP is local, the process name cannot be determined, as the packet is being forwarded.
 Otherwise, a request is sent via netlink to retrieve the connection's inode.
@@ -993,10 +1001,6 @@ This scenario is not typical for TCP, as the process must wait for a response fr
 
 > [!CAUTION]
 > When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts or malicious code injected through a nfqws2 vulnerability can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
-
-Using applists for Linux daemons is a very poor approach.
-It is far better to run a separate instance of `nfqws2` and filter traffic via `ip`/`nftables` based on the owner's UID.
-applists were designed for desktop environments to distinguish between user processes running under the same UID.
 
 The process name is recorded only once at the time the conntrack entry is created (i.e., upon the arrival of the first packet of a connection).
 This lookup does not occur for every individual packet.
