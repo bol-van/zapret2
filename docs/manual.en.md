@@ -986,6 +986,7 @@ Openwrt lacks them by default - you must install `kmod-inet-diag` package. Howev
 
 Standard android kernel include required config options by default but using applists on Android is also a bad idea.
 Every android app has its own UID. You should write iptables with UID filter.
+
 Same thing is true for classic Linux daemons. Better to run them under separate UID and write ip/nf tables UID filter.
 
 First, the system checks which IP address belongs to the local host.
