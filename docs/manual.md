@@ -1245,7 +1245,7 @@ Windows :
 nfqws2 создает каталог, назначает на него такие права, чтобы Lua код смог писать туда файлы, передает имя директории в переменной env `WRITABLE`.
 Если dirname не задан, на Windows создается каталог внутри `%USERPROFILE%/AppData/LocalLow`
 
-Со стороны Lua убираются опасные функции - os.execute, io.popen, package.loadlib и модуль debug.
+Со стороны Lua убираются опасные функции - os.execute, io.popen и модуль debug.
 На github исполняемые файлы nfqws2 собираются с вариантом luajit без FFI.
 
 ## Режим интерпретатора
