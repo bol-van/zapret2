@@ -992,7 +992,7 @@ A similar issue arises with short-lived processes; this results in a race condit
 This scenario is not typical for TCP, as the process must wait for a response from the other side to successfully establish a connection.
 
 > [!CAUTION]
-> When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
+> When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts or malicious code injected through a nfqws2 vulnerability can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
 
 Using applists for Linux daemons is a very poor approach.
 It is far better to run a separate instance of `nfqws2` and filter traffic via `ip`/`nftables` based on the owner's UID.
@@ -1119,7 +1119,7 @@ Linux:
 In the event of a violation, the process is terminated. If the kernel does not support seccomp, a warning is displayed, but execution continues.
 
 > [!CAUTION]
-> When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
+> When applist based filters are enabled, `nfqws2` is forced to significantly relax its sandbox restrictions. It gains permission to read any directory or file (`CAP_DAC_READ_SEARCH`). Consequently, Lua scripts or malicious code injected through a nfqws2 vulnerability can access any file on the system, including private SSH keys or `/etc/shadow`. A warning is issued when this occurs. If no applist based filters are in use, the sandbox remains unrelaxed.
 
 Windows:
 
