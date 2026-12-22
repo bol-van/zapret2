@@ -217,7 +217,7 @@ Psignal (lua_State *L)
 			if (lua_tocfunction(L, 2) == sig_handler_wrap)
 			{
 				// FIXED : wrong upvalue
-				//lua_getupvalue(L, 2, 2);
+				//lua_getupvalue(L, 2, 1);
 				lua_getupvalue(L, 2, 2);
 				handler = lua_touserdata(L, -1);
 				lua_pop(L, 1);
