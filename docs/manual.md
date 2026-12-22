@@ -2319,8 +2319,15 @@ function gzip_deflate(zstream, uncompressed_data[, expected_compressed_chunk_siz
 function uname()
 ```
 
-Возвращает то же самое, что и команда uname в shell - название ядра ОС. "Linux", "FreeBSD", "OpenBSD".
-В Windows возвращается строка, начинающаяся с "CYGWIN", далее следует версия.
+Возвращает таблицу следующего содержания :
+
+| Поле     | Описание    |
+| :------- | :---------- |
+| sysname  | имя системы : Linux, FreeBSD, ... В Windows возвращается строка, начинающаяся с "CYGWIN", далее следует версия. |
+| nodename | имя хоста |
+| release  | версия ядра ОС |
+| version  | подробности версии ядра ОС |
+| machine  | архитектура процессора |
 
 #### clock_gettime
 

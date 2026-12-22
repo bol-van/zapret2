@@ -2175,8 +2175,15 @@ function gzip_deflate(zstream, uncompressed_data[, expected_compressed_chunk_siz
 function uname()
 ```
 
-Returns the same value as the `uname` shell command-the OS kernel name (e.g., "Linux", "FreeBSD", "OpenBSD").
-On Windows, it returns a string starting with "CYGWIN" followed by the version.
+Returns the following table :
+
+| Field    | Description |
+| :------- | :---------- |
+| sysname  | system name : Linux, FreeBSD, ... On Windows, it returns a string starting with "CYGWIN" followed by the version.. |
+| nodename | host name |
+| release  | kernel version |
+| version  | additional kernel version |
+| machine  | processor architecture |
 
 #### clock_gettime
 
