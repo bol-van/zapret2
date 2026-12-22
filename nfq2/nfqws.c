@@ -57,14 +57,28 @@ struct params_s params;
 static volatile sig_atomic_t bReload = false;
 volatile sig_atomic_t bQuit = false;
 
+static void req_quit()
+{
+	bQuit = true;
+	lua_req_quit();
+}
 static void onhup(int sig)
 {
 	// async safe
 	if (bQuit) return;
 
-	const char *msg = "HUP received ! Lists will be reloaded.\n";
-	size_t wr = write(1, msg, strlen(msg));
-	bReload = true;
+	if (params.intercept)
+	{
+		const char *msg = "HUP received ! Lists will be reloaded.\n";
+		size_t wr = write(1, msg, strlen(msg));
+		bReload = true;
+	}
+	else
+	{
+		const char *msg = "HUP received\n";
+		size_t wr = write(1, msg, strlen(msg));
+		req_quit();
+	}
 }
 static void ReloadCheck()
 {
@@ -118,8 +132,7 @@ static void onint(int sig)
 	if (bQuit) return;
 	const char *msg = "INT received !\n";
 	size_t wr = write(1, msg, strlen(msg));
-	bQuit = true;
-	lua_req_quit();
+	req_quit();
 }
 static void onterm(int sig)
 {
@@ -127,8 +140,7 @@ static void onterm(int sig)
 	if (bQuit) return;
 	const char *msg = "TERM received !\n";
 	size_t wr = write(1, msg, strlen(msg));
-	bQuit = true;
-	lua_req_quit();
+	req_quit();
 }
 
 static void catch_signals(void)
@@ -139,12 +151,15 @@ static void catch_signals(void)
 	sa.sa_sigaction = NULL;
 	sa.sa_flags = 0;
 
+	if (params.intercept)
+	{
+		sa.sa_handler = onusr1;
+		sigaction(SIGUSR1, &sa, NULL);
+		sa.sa_handler = onusr2;
+		sigaction(SIGUSR2, &sa, NULL);
+	}
 	sa.sa_handler = onhup;
 	sigaction(SIGHUP, &sa, NULL);
-	sa.sa_handler = onusr1;
-	sigaction(SIGUSR1, &sa, NULL);
-	sa.sa_handler = onusr2;
-	sigaction(SIGUSR2, &sa, NULL);
 	sa.sa_handler = onint;
 	sigaction(SIGINT, &sa, NULL);
 	sa.sa_handler = onterm;
