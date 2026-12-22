@@ -72,9 +72,28 @@ stdio_fclose (lua_State *L) {
 	return luaL_fileresult(L, (res == 0), NULL);
 }
 
+// PATCHED FOR LUAJIT COMPAT
+
 /* This function could be used more generally; see */
 static int
 pushfile (lua_State *L, int fd, const char *mode) {
+#if defined(luaconf_h) /* LuaJIT */
+	char path[64];
+	snprintf(path, sizeof(path), "/dev/fd/%d", fd);
+
+	lua_getglobal(L, "io");
+	lua_getfield(L, -1, "open");
+	lua_remove(L, -2);	// remove io table
+	lua_pushstring(L, path);
+	lua_pushstring(L, mode);
+	lua_call(L, 2, 2);	// call io.open(path, mode) -> file, err
+
+	if (lua_isnil(L, -2)) return 0; // leave nil, err from io.open
+
+	lua_pop(L, 1); // leave file on the top
+	close(fd);     // io.open opened new fd through /dev/fd, close old
+	return 1;
+#else
 	luaL_Stream *p = (luaL_Stream *)lua_newuserdata(L, sizeof(luaL_Stream));
 	luaL_getmetatable(L, LUA_FILEHANDLE);
 	lua_setmetatable(L, -2);
@@ -92,6 +111,7 @@ pushfile (lua_State *L, int fd, const char *mode) {
 	p->closef = stdio_fclose;
 	p->f = fdopen(fd, mode);
 	return p->f != NULL;
+#endif
 }
 
 /***
