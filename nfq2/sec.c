@@ -172,22 +172,31 @@ static void set_filter(struct sock_filter *filter, __u16 code, __u8 jt, __u8 jf,
 static bool set_seccomp(bool need_dir)
 {
 #ifdef __X32_SYSCALL_BIT
- #define SECCOMP_PROG_SIZE (6 + BLOCKED_SYSCALL_COUNT)
+ #define SECCOMP_PROG_SIZE_BASE (6 + BLOCKED_SYSCALL_COUNT)
 #else
- #define SECCOMP_PROG_SIZE (5 + BLOCKED_SYSCALL_COUNT)
+ #define SECCOMP_PROG_SIZE_BASE (5 + BLOCKED_SYSCALL_COUNT)
 #endif
-	struct sock_filter sockf[SECCOMP_PROG_SIZE];
-	struct sock_fprog prog = { .len = SECCOMP_PROG_SIZE, .filter = sockf };
+#define SECCOMP_PROG_SIZE_FULL (SECCOMP_PROG_SIZE_BASE + BLOCKED_DIRLIST_COUNT)
+
+	struct sock_filter sockf[SECCOMP_PROG_SIZE_FULL];
+	struct sock_fprog prog = { .len = SECCOMP_PROG_SIZE_BASE, .filter = sockf };
 	int i,idx=0;
+	int total_blocked = BLOCKED_SYSCALL_COUNT;
+
+	if (!need_dir)
+	{
+		total_blocked += BLOCKED_DIRLIST_COUNT;
+		prog.len = SECCOMP_PROG_SIZE_FULL;
+	}
 
 	set_filter(&prog.filter[idx++], BPF_LD + BPF_W + BPF_ABS, 0, 0, arch_nr);
 #ifdef __X32_SYSCALL_BIT
 	// x86 only
-	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, 0, 3 + BLOCKED_SYSCALL_COUNT, ARCH_NR); // fail
+	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, 0, 3 + total_blocked, ARCH_NR); // fail
 	set_filter(&prog.filter[idx++], BPF_LD + BPF_W + BPF_ABS, 0, 0, syscall_nr);
-	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JGT + BPF_K, 1 + BLOCKED_SYSCALL_COUNT, 0, __X32_SYSCALL_BIT - 1); // fail
+	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JGT + BPF_K, 1 + total_blocked, 0, __X32_SYSCALL_BIT - 1); // fail
 #else
-	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, 0, 2 + BLOCKED_SYSCALL_COUNT, ARCH_NR); // fail
+	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, 0, 2 + total_blocked, ARCH_NR); // fail
 	set_filter(&prog.filter[idx++], BPF_LD + BPF_W + BPF_ABS, 0, 0, syscall_nr);
 #endif
 
@@ -198,8 +207,6 @@ static bool set_seccomp(bool need_dir)
 	set_filter(&prog.filter[idx++], BPF_JMP + BPF_JGT + BPF_K, 2 + BLOCKED_SYSCALL_COUNT, 0, 2); // 1 - stdout, 2 - stderr. greater are bad
 	set_filter(&prog.filter[idx++], BPF_LD + BPF_W + BPF_ABS, 0, 0, syscall_nr); // reload syscall_nr
 */
-	int total_blocked = BLOCKED_SYSCALL_COUNT;
-	if (!need_dir) total_blocked += BLOCKED_DIRLIST_COUNT;
 	for(i=0 ; i<BLOCKED_SYSCALL_COUNT ; i++)
 		set_filter(&prog.filter[idx++], BPF_JMP + BPF_JEQ + BPF_K, total_blocked - i, 0, blocked_syscalls[i]);
 	if (!need_dir)
@@ -208,6 +215,7 @@ static bool set_seccomp(bool need_dir)
 
 	set_filter(&prog.filter[idx++], BPF_RET + BPF_K, 0, 0, SECCOMP_RET_ALLOW); // success case
 	set_filter(&prog.filter[idx++], BPF_RET + BPF_K, 0, 0, SECCOMP_RET_KILL); // fail case
+
 	return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) >= 0;
 }
 
