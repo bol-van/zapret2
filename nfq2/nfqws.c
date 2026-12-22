@@ -151,7 +151,7 @@ static void catch_signals(void)
 	sa.sa_sigaction = NULL;
 	sa.sa_flags = 0;
 
-	if (params.intercept)
+	if (!params.no_sandbox)
 	{
 		sa.sa_handler = onusr1;
 		sigaction(SIGUSR1, &sa, NULL);
