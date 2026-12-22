@@ -66,15 +66,14 @@ static struct appfilter *appfilter_search(struct appfilter_head *head, const str
 	struct appfilter *entry;
 	if (applist)
 		LIST_FOREACH(entry, head, next)
-	if (entry->applist == applist)
-		return entry;
+			if (entry->applist == applist)
+				return entry;
 	return NULL;
 }
 struct appfilter *appfilter_add(struct appfilter_head *head, const struct applist *applist)
 {
 	struct appfilter *entry = appfilter_entry_alloc(applist);
-	if (entry)
-		LIST_INSERT_HEAD(head, entry, next);
+	if (entry) LIST_INSERT_HEAD(head, entry, next);
 	return entry;
 }
 struct appfilter *appfilter_add_checked(struct appfilter_head *head, const struct applist *applist)
@@ -87,8 +86,8 @@ bool appfilter_copy(struct appfilter_head *to, const struct appfilter_head *from
 	struct appfilter *item, *entry;
 
 	LIST_FOREACH(item, from, next)
-	if (!appfilter_add_checked(to, item->applist))
-		return false;
+		if (!appfilter_add_checked(to, item->applist))
+			return false;
 	return true;
 }
 void appfilter_destroy(struct appfilter_head *head)
@@ -121,8 +120,8 @@ struct applist *applist_search(struct applist_head *head, const char *name)
 	struct applist *entry;
 	if (name)
 		LIST_FOREACH(entry, head, next)
-	if (!strcmp(entry->str, name))
-		return entry;
+			if (!strcmp(entry->str, name))
+				return entry;
 	return NULL;
 }
 static struct applist *applist_entry_alloc(const char *name)
@@ -146,9 +145,7 @@ static struct applist *applist_entry_alloc(const char *name)
 static struct applist *applist_add_unchecked(struct applist_head *head, const char *name)
 {
 	struct applist *entry = applist_entry_alloc(name);
-	;
-	if (entry)
-		LIST_INSERT_HEAD(head, entry, next);
+	if (entry) LIST_INSERT_HEAD(head, entry, next);
 	return entry;
 }
 static struct applist *applist_add_checked(struct applist_head *head, const char *name)
@@ -170,12 +167,10 @@ static char *process_name_from_wide(LPCWSTR path)
 	for (p = path; *p; p++)
 		if (*p == L'\\' || *p == L'/')
 			base = p + 1;
-	if (!*base)
-		return NULL;
+	if (!*base) return NULL;
 
 	lower = malloc((wcslen(base) + 1) * sizeof(*lower));
-	if (!lower)
-		return NULL;
+	if (!lower) return NULL;
 	wcscpy(lower, base);
 	CharLowerBuffW(lower, (DWORD)wcslen(lower));
 	n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, lower, -1, NULL, 0, NULL, NULL);
@@ -206,8 +201,7 @@ static char *normalize_process_name(const char *input)
 static bool applist_add_process(struct applist *list, const char *input)
 {
 	char *normalized = normalize_process_name(input);
-	if (!normalized)
-		return false;
+	if (!normalized) return false;
 	bool ok = strpool_add_checked(&list->items, normalized);
 	free(normalized);
 	return ok;
@@ -245,7 +239,9 @@ static bool applist_load_file(struct applist *list, const char *filename)
 		}
 		if (first_line && strlen(line) >= 3 && (unsigned char)line[0] == 0xEF &&
 			(unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF)
+		{
 			memmove(line, line + 3, strlen(line + 3) + 1);
+		}
 		first_line = false;
 		trim(line);
 		if (!*line || *line == '#')
@@ -369,8 +365,7 @@ static void UpdateLocalIpCache(void)
 			if (fam == AF_INET)
 			{
 				uint32_t addr = ((struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr;
-				if (addr)
-					g_ip_cache.ipv4[g_ip_cache.ipv4_count++] = addr;
+				if (addr) g_ip_cache.ipv4[g_ip_cache.ipv4_count++] = addr;
 			}
 			else if (fam == AF_INET6)
 			{
@@ -726,7 +721,7 @@ static int parse_diag_cb(const struct nlmsghdr *nlh, void *data)
 
 	// in NLM_F_DUMP mode kernel compares only ports, not addresses
 	// without NLM_F_DUMP kernel compares ports and addresses
-	// ports are alway filtered in request, no need to compare
+	// ports are always filtered in request, no need to compare
 	if (!ctx->listening || !memcmp(msg->id.idiag_src, ctx->src_ip, ctx->addrsize))
 	{
 		ctx->found = ctx->exact_match = true;
