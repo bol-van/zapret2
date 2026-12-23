@@ -1,0 +1,186 @@
+{
+  "config": {
+    "runs": 3,
+    "mib": 64
+  },
+  "trace": {
+    "window_guard": {
+      "elapsed_s": 0.00741,
+      "goodput_gbps": 1.132,
+      "handshake_ms": 4.735,
+      "cpu_s": 0.0,
+      "peak_mib": 11.07,
+      "events": [
+        "rxdesync flow=1 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=1",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=2",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=256 record_len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=application_data hs=none ver=3.3 len=22",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=data_transfer bytes=1576",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=cutoff reason=handshake_complete scale_out=8 scale_in=8"
+      ]
+    },
+    "zwp_split": {
+      "elapsed_s": 0.31721,
+      "goodput_gbps": 0.026,
+      "handshake_ms": 314.2,
+      "cpu_s": 0.0,
+      "peak_mib": 11.05,
+      "events": [
+        "rxdesync flow=1 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=SYN_SENT dir=out event=zwp_syn_win win=65535->2 scale=8 eff_win=2",
+        "rxdesync flow=1 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=zwp_zero_win win=8441->0 scale=8 applied=1",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=zwp_zero_win win=8441->0 scale=8 applied=2",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=in event=zwp_rx_chunk plen=1 prefix=0x1600 dt_ms=313.2",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=cutoff reason=zwp_handshake_complete scale_out=8 scale_in=8"
+      ]
+    }
+  },
+  "summary": {
+    "direct": {
+      "goodput_gbps_median": 7.839,
+      "handshake_ms_median": 2.387,
+      "cpu_s_median": null,
+      "peak_mib_median": null
+    },
+    "wssize_fixer": {
+      "goodput_gbps_median": 2.864,
+      "handshake_ms_median": 2.529,
+      "cpu_s_median": 0.1406,
+      "peak_mib_median": 11.59
+    },
+    "window_guard": {
+      "goodput_gbps_median": 5.76,
+      "handshake_ms_median": 2.824,
+      "cpu_s_median": 0.0469,
+      "peak_mib_median": 11.05
+    },
+    "zwp_split": {
+      "goodput_gbps_median": 1.298,
+      "handshake_ms_median": 314.368,
+      "cpu_s_median": 0.0312,
+      "peak_mib_median": 11.04
+    }
+  },
+  "runs": [
+    {
+      "elapsed_s": 0.06707,
+      "goodput_gbps": 8.005,
+      "handshake_ms": 2.387,
+      "cpu_s": null,
+      "peak_mib": null,
+      "attempt": 1,
+      "mode": "direct"
+    },
+    {
+      "elapsed_s": 0.18971,
+      "goodput_gbps": 2.83,
+      "handshake_ms": 3.012,
+      "cpu_s": 0.125,
+      "peak_mib": 11.59,
+      "attempt": 1,
+      "mode": "wssize_fixer"
+    },
+    {
+      "elapsed_s": 0.08616,
+      "goodput_gbps": 6.231,
+      "handshake_ms": 2.824,
+      "cpu_s": 0.0469,
+      "peak_mib": 11.03,
+      "attempt": 1,
+      "mode": "window_guard"
+    },
+    {
+      "elapsed_s": 0.41364,
+      "goodput_gbps": 1.298,
+      "handshake_ms": 319.065,
+      "cpu_s": 0.0312,
+      "peak_mib": 11.04,
+      "attempt": 1,
+      "mode": "zwp_split"
+    },
+    {
+      "elapsed_s": 0.07776,
+      "goodput_gbps": 6.905,
+      "handshake_ms": 2.407,
+      "cpu_s": null,
+      "peak_mib": null,
+      "attempt": 2,
+      "mode": "direct"
+    },
+    {
+      "elapsed_s": 0.18745,
+      "goodput_gbps": 2.864,
+      "handshake_ms": 2.5,
+      "cpu_s": 0.1719,
+      "peak_mib": 11.58,
+      "attempt": 2,
+      "mode": "wssize_fixer"
+    },
+    {
+      "elapsed_s": 0.09428,
+      "goodput_gbps": 5.695,
+      "handshake_ms": 2.498,
+      "cpu_s": 0.0469,
+      "peak_mib": 11.05,
+      "attempt": 2,
+      "mode": "window_guard"
+    },
+    {
+      "elapsed_s": 0.42465,
+      "goodput_gbps": 1.264,
+      "handshake_ms": 310.145,
+      "cpu_s": 0.0312,
+      "peak_mib": 11.04,
+      "attempt": 2,
+      "mode": "zwp_split"
+    },
+    {
+      "elapsed_s": 0.06849,
+      "goodput_gbps": 7.839,
+      "handshake_ms": 2.315,
+      "cpu_s": null,
+      "peak_mib": null,
+      "attempt": 3,
+      "mode": "direct"
+    },
+    {
+      "elapsed_s": 0.17072,
+      "goodput_gbps": 3.145,
+      "handshake_ms": 2.529,
+      "cpu_s": 0.1406,
+      "peak_mib": 11.71,
+      "attempt": 3,
+      "mode": "wssize_fixer"
+    },
+    {
+      "elapsed_s": 0.0932,
+      "goodput_gbps": 5.76,
+      "handshake_ms": 2.954,
+      "cpu_s": 0.0469,
+      "peak_mib": 11.05,
+      "attempt": 3,
+      "mode": "window_guard"
+    },
+    {
+      "elapsed_s": 0.40376,
+      "goodput_gbps": 1.33,
+      "handshake_ms": 314.368,
+      "cpu_s": 0.0469,
+      "peak_mib": 11.12,
+      "attempt": 3,
+      "mode": "zwp_split"
+    }
+  ]
+}

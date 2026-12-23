@@ -1,0 +1,372 @@
+{
+  "winws2": "C:\\Users\\RaNgeR\\Documents\\Codex\\2026-12-23\\rxdesync-zapret2-lua-rxdesync-zapret2-tls\\work\\winws2-release\\winws2.exe",
+  "timestamp": "2026-12-23T21:19:52",
+  "benchmarks": {
+    "config": {
+      "runs": 5,
+      "mib": 64
+    },
+    "summary": {
+      "direct": {
+        "goodput_gbps_median": 8.57,
+        "goodput_gbps_min": 1.461,
+        "goodput_gbps_max": 8.952,
+        "goodput_gbps_stdev": 3.233,
+        "tls_handshake_ms_median": 2.197,
+        "winws2_cpu_s_median": null,
+        "winws2_peak_wset_mib_median": null
+      },
+      "passthrough": {
+        "goodput_gbps_median": 3.54,
+        "goodput_gbps_min": 3.059,
+        "goodput_gbps_max": 3.604,
+        "goodput_gbps_stdev": 0.231,
+        "tls_handshake_ms_median": 2.732,
+        "winws2_cpu_s_median": 0.1094,
+        "winws2_peak_wset_mib_median": 11.43
+      },
+      "rxprobe": {
+        "goodput_gbps_median": 3.469,
+        "goodput_gbps_min": 2.966,
+        "goodput_gbps_max": 3.753,
+        "goodput_gbps_stdev": 0.297,
+        "tls_handshake_ms_median": 2.657,
+        "winws2_cpu_s_median": 0.125,
+        "winws2_peak_wset_mib_median": 12.15,
+        "vs_passthrough_pct": -2.01
+      },
+      "rxdesync_observe": {
+        "goodput_gbps_median": 3.136,
+        "goodput_gbps_min": 2.964,
+        "goodput_gbps_max": 3.199,
+        "goodput_gbps_stdev": 0.092,
+        "tls_handshake_ms_median": 2.598,
+        "winws2_cpu_s_median": 0.125,
+        "winws2_peak_wset_mib_median": 12.75,
+        "vs_passthrough_pct": -11.41
+      },
+      "rxdesync_cutoff": {
+        "goodput_gbps_median": 5.262,
+        "goodput_gbps_min": 4.601,
+        "goodput_gbps_max": 6.166,
+        "goodput_gbps_stdev": 0.558,
+        "tls_handshake_ms_median": 2.73,
+        "winws2_cpu_s_median": 0.0469,
+        "winws2_peak_wset_mib_median": 11.03,
+        "vs_passthrough_pct": 48.64
+      },
+      "rxdesync_wguard": {
+        "goodput_gbps_median": 6.665,
+        "goodput_gbps_min": 4.617,
+        "goodput_gbps_max": 6.864,
+        "goodput_gbps_stdev": 1.057,
+        "tls_handshake_ms_median": 2.504,
+        "winws2_cpu_s_median": 0.0625,
+        "winws2_peak_wset_mib_median": 11.03,
+        "vs_passthrough_pct": 88.28
+      }
+    },
+    "runs": [
+      {
+        "attempt": 1,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.059971,
+        "goodput_gbps": 8.9523,
+        "tls_handshake_ms": 4.317,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 1,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.148964,
+        "goodput_gbps": 3.604,
+        "tls_handshake_ms": 2.4,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 11.46
+      },
+      {
+        "attempt": 1,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.154782,
+        "goodput_gbps": 3.4686,
+        "tls_handshake_ms": 2.657,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 12.15
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.16967,
+        "goodput_gbps": 3.1642,
+        "tls_handshake_ms": 2.717,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.83
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.100145,
+        "goodput_gbps": 5.3609,
+        "tls_handshake_ms": 2.71,
+        "winws2_cpu_seconds": 0.0312,
+        "winws2_peak_wset_mib": 11.12
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.080547,
+        "goodput_gbps": 6.6653,
+        "tls_handshake_ms": 2.489,
+        "winws2_cpu_seconds": 0.0625,
+        "winws2_peak_wset_mib": 11.02
+      },
+      {
+        "attempt": 2,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.175526,
+        "goodput_gbps": 3.0586,
+        "tls_handshake_ms": 3.0,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 11.37
+      },
+      {
+        "attempt": 2,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.143054,
+        "goodput_gbps": 3.7529,
+        "tls_handshake_ms": 2.417,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 11.96
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.181117,
+        "goodput_gbps": 2.9642,
+        "tls_handshake_ms": 2.598,
+        "winws2_cpu_seconds": 0.1562,
+        "winws2_peak_wset_mib": 12.69
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.102541,
+        "goodput_gbps": 5.2356,
+        "tls_handshake_ms": 2.731,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.02
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.104478,
+        "goodput_gbps": 5.1386,
+        "tls_handshake_ms": 2.886,
+        "winws2_cpu_seconds": 0.0781,
+        "winws2_peak_wset_mib": 11.12
+      },
+      {
+        "attempt": 2,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.367539,
+        "goodput_gbps": 1.4607,
+        "tls_handshake_ms": 2.166,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 3,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.148507,
+        "goodput_gbps": 3.6151,
+        "tls_handshake_ms": 2.368,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.19
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.171179,
+        "goodput_gbps": 3.1363,
+        "tls_handshake_ms": 2.392,
+        "winws2_cpu_seconds": 0.1562,
+        "winws2_peak_wset_mib": 13.07
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.102029,
+        "goodput_gbps": 5.2619,
+        "tls_handshake_ms": 2.73,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.03
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.078221,
+        "goodput_gbps": 6.8635,
+        "tls_handshake_ms": 2.497,
+        "winws2_cpu_seconds": 0.0625,
+        "winws2_peak_wset_mib": 11.03
+      },
+      {
+        "attempt": 3,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.063201,
+        "goodput_gbps": 8.4946,
+        "tls_handshake_ms": 2.197,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 3,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.149106,
+        "goodput_gbps": 3.6006,
+        "tls_handshake_ms": 2.732,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 11.43
+      },
+      {
+        "attempt": 4,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.167843,
+        "goodput_gbps": 3.1986,
+        "tls_handshake_ms": 2.463,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.75
+      },
+      {
+        "attempt": 4,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.116673,
+        "goodput_gbps": 4.6015,
+        "tls_handshake_ms": 2.66,
+        "winws2_cpu_seconds": 0.0625,
+        "winws2_peak_wset_mib": 11.02
+      },
+      {
+        "attempt": 4,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.116277,
+        "goodput_gbps": 4.6172,
+        "tls_handshake_ms": 2.741,
+        "winws2_cpu_seconds": 0.0312,
+        "winws2_peak_wset_mib": 11.03
+      },
+      {
+        "attempt": 4,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.061672,
+        "goodput_gbps": 8.7053,
+        "tls_handshake_ms": 2.214,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 4,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.151894,
+        "goodput_gbps": 3.5345,
+        "tls_handshake_ms": 2.667,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 11.39
+      },
+      {
+        "attempt": 4,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.154762,
+        "goodput_gbps": 3.469,
+        "tls_handshake_ms": 2.766,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.18
+      },
+      {
+        "attempt": 5,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.087071,
+        "goodput_gbps": 6.1659,
+        "tls_handshake_ms": 2.778,
+        "winws2_cpu_seconds": 0.0625,
+        "winws2_peak_wset_mib": 11.04
+      },
+      {
+        "attempt": 5,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.079017,
+        "goodput_gbps": 6.7944,
+        "tls_handshake_ms": 2.504,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.04
+      },
+      {
+        "attempt": 5,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.062648,
+        "goodput_gbps": 8.5697,
+        "tls_handshake_ms": 2.189,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 5,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.151642,
+        "goodput_gbps": 3.5404,
+        "tls_handshake_ms": 2.782,
+        "winws2_cpu_seconds": 0.0938,
+        "winws2_peak_wset_mib": 11.44
+      },
+      {
+        "attempt": 5,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.18099,
+        "goodput_gbps": 2.9663,
+        "tls_handshake_ms": 2.707,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 11.88
+      },
+      {
+        "attempt": 5,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.174288,
+        "goodput_gbps": 3.0804,
+        "tls_handshake_ms": 2.727,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.7
+      }
+    ]
+  }
+}

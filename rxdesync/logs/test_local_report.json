@@ -1,0 +1,399 @@
+{
+  "winws2": "C:\\Users\\RaNgeR\\Documents\\Codex\\2026-12-23\\rxdesync-zapret2-lua-rxdesync-zapret2-tls\\work\\winws2-release\\winws2.exe",
+  "timestamp": "2026-12-23T21:22:45",
+  "lab_tests": {
+    "ipv4_TLSv1.2_observe": {
+      "status": "PASS",
+      "verified_bytes": 1048576,
+      "events_count": 38,
+      "sample_events": [
+        "rxdesync flow=5208 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=178",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=183",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=65",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=1227 record_len=65",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=out event=tls_record type=handshake hs=client_key_exchange ver=3.3 len=37",
+        "rxdesync flow=5208 state=CLOSING dir=in event=fin",
+        "rxdesync flow=5208 state=CLOSED dir=out event=closed reason=fin_acknowledged out_pkts=46 in_pkts=45 out_bytes=371 in_bytes=1051932 out_retrans=0 in_retrans=0 scale_out=8 scale_in=8"
+      ],
+      "server_tcp_info": {
+        "mss": 65483,
+        "rtt_us": 3669,
+        "min_rtt_us": 0,
+        "cwnd": 1706731,
+        "snd_wnd": 2160640,
+        "rcv_wnd": 2160599,
+        "bytes_out": 1051901,
+        "bytes_in": 340,
+        "bytes_retransmitted": 0,
+        "dup_acks_in": 0,
+        "timeout_episodes": 0
+      }
+    },
+    "ipv4_TLSv1.3_observe": {
+      "status": "PASS",
+      "verified_bytes": 1048576,
+      "events_count": 36,
+      "sample_events": [
+        "rxdesync flow=5208 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=2472 record_len=1210",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=5208 state=CLOSING dir=out event=fin",
+        "rxdesync flow=5208 state=CLOSED dir=in event=closed reason=fin_acknowledged out_pkts=44 in_pkts=42 out_bytes=1623 in_bytes=1052990 out_retrans=0 in_retrans=0 scale_out=8 scale_in=8"
+      ],
+      "server_tcp_info": {
+        "mss": 65483,
+        "rtt_us": 3958,
+        "min_rtt_us": 0,
+        "cwnd": 1707796,
+        "snd_wnd": 2111488,
+        "rcv_wnd": 2159340,
+        "bytes_out": 1052966,
+        "bytes_in": 1599,
+        "bytes_retransmitted": 0,
+        "dup_acks_in": 0,
+        "timeout_episodes": 0
+      }
+    },
+    "ipv4_TLSv1.3_window_guard_cutoff": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "events": [
+        "rxdesync flow=1 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=1",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=2",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=256 record_len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=application_data hs=none ver=3.3 len=22",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=data_transfer bytes=1576",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=cutoff reason=handshake_complete scale_out=8 scale_in=8"
+      ]
+    },
+    "controlled_retransmission": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "winsock_bytes_retransmitted": 2472,
+      "retransmit_events": [
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=retransmit count=1 payload_bytes=2472"
+      ]
+    },
+    "live_rst_gc": {
+      "status": "PASS"
+    },
+    "conntrack_idle_timeout_gc": {
+      "status": "PASS"
+    },
+    "concurrent_8_and_long_lived": {
+      "status": "PASS",
+      "concurrent_verified_bytes": 8388608,
+      "long_lived_seconds": 2.518222,
+      "closed_flows_logged": 9
+    },
+    "ipv6_loopback": {
+      "status": "SKIPPED_OS_BLOCKED",
+      "error": "PermissionError(13, 'Сделана попытка доступа к сокету методом, запрещенным правами доступа', None, 10013, None)"
+    },
+    "dpi_window_model": {
+      "wssize_1_0": {
+        "advertised_win": 1,
+        "window_scale": 0,
+        "effective_window_bytes": 1,
+        "visible_bytes": 1,
+        "visible_hex": "16",
+        "tls_sig_matched": false
+      },
+      "wssize_1_1": {
+        "advertised_win": 1,
+        "window_scale": 1,
+        "effective_window_bytes": 2,
+        "visible_bytes": 2,
+        "visible_hex": "1603",
+        "tls_sig_matched": false
+      },
+      "wssize_1_2": {
+        "advertised_win": 1,
+        "window_scale": 2,
+        "effective_window_bytes": 4,
+        "visible_bytes": 4,
+        "visible_hex": "16030300",
+        "tls_sig_matched": true
+      },
+      "rxdesync_window_guard_scale8": {
+        "advertised_win": 1,
+        "window_scale": 8,
+        "effective_window_bytes": 256,
+        "visible_bytes": 127,
+        "visible_hex": "160303007a0200007603030000000000",
+        "tls_sig_matched": true
+      },
+      "normal_os_scale8": {
+        "advertised_win": 256,
+        "window_scale": 8,
+        "effective_window_bytes": 65536,
+        "visible_bytes": 127,
+        "visible_hex": "160303007a0200007603030000000000",
+        "tls_sig_matched": true
+      }
+    }
+  },
+  "benchmarks": {
+    "config": {
+      "runs": 3,
+      "mib": 64
+    },
+    "summary": {
+      "direct": {
+        "goodput_gbps_median": 1.427,
+        "goodput_gbps_min": 1.329,
+        "goodput_gbps_max": 6.445,
+        "goodput_gbps_stdev": 2.926,
+        "tls_handshake_ms_median": 2.616,
+        "winws2_cpu_s_median": null,
+        "winws2_peak_wset_mib_median": null
+      },
+      "passthrough": {
+        "goodput_gbps_median": 3.331,
+        "goodput_gbps_min": 3.15,
+        "goodput_gbps_max": 3.576,
+        "goodput_gbps_stdev": 0.213,
+        "tls_handshake_ms_median": 2.794,
+        "winws2_cpu_s_median": 0.125,
+        "winws2_peak_wset_mib_median": 11.54
+      },
+      "rxprobe": {
+        "goodput_gbps_median": 2.963,
+        "goodput_gbps_min": 2.866,
+        "goodput_gbps_max": 3.077,
+        "goodput_gbps_stdev": 0.106,
+        "tls_handshake_ms_median": 2.615,
+        "winws2_cpu_s_median": 0.1094,
+        "winws2_peak_wset_mib_median": 12.18,
+        "vs_passthrough_pct": -11.05
+      },
+      "rxdesync_observe": {
+        "goodput_gbps_median": 3.26,
+        "goodput_gbps_min": 2.982,
+        "goodput_gbps_max": 3.306,
+        "goodput_gbps_stdev": 0.175,
+        "tls_handshake_ms_median": 2.656,
+        "winws2_cpu_s_median": 0.1094,
+        "winws2_peak_wset_mib_median": 13.0,
+        "vs_passthrough_pct": -2.13
+      },
+      "rxdesync_cutoff": {
+        "goodput_gbps_median": 5.308,
+        "goodput_gbps_min": 4.944,
+        "goodput_gbps_max": 5.47,
+        "goodput_gbps_stdev": 0.269,
+        "tls_handshake_ms_median": 2.596,
+        "winws2_cpu_s_median": 0.0469,
+        "winws2_peak_wset_mib_median": 11.03,
+        "vs_passthrough_pct": 59.35
+      },
+      "rxdesync_wguard": {
+        "goodput_gbps_median": 5.354,
+        "goodput_gbps_min": 5.193,
+        "goodput_gbps_max": 5.563,
+        "goodput_gbps_stdev": 0.185,
+        "tls_handshake_ms_median": 2.811,
+        "winws2_cpu_s_median": 0.0469,
+        "winws2_peak_wset_mib_median": 11.04,
+        "vs_passthrough_pct": 60.73
+      }
+    },
+    "runs": [
+      {
+        "attempt": 1,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.404006,
+        "goodput_gbps": 1.3289,
+        "tls_handshake_ms": 3.309,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 1,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.150147,
+        "goodput_gbps": 3.5756,
+        "tls_handshake_ms": 2.794,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 11.54
+      },
+      {
+        "attempt": 1,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.174474,
+        "goodput_gbps": 3.0771,
+        "tls_handshake_ms": 2.503,
+        "winws2_cpu_seconds": 0.0781,
+        "winws2_peak_wset_mib": 12.0
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.180016,
+        "goodput_gbps": 2.9824,
+        "tls_handshake_ms": 2.656,
+        "winws2_cpu_seconds": 0.0938,
+        "winws2_peak_wset_mib": 13.03
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.101151,
+        "goodput_gbps": 5.3076,
+        "tls_handshake_ms": 2.918,
+        "winws2_cpu_seconds": 0.0625,
+        "winws2_peak_wset_mib": 11.04
+      },
+      {
+        "attempt": 1,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.103376,
+        "goodput_gbps": 5.1934,
+        "tls_handshake_ms": 2.917,
+        "winws2_cpu_seconds": 0.0312,
+        "winws2_peak_wset_mib": 11.02
+      },
+      {
+        "attempt": 2,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.170418,
+        "goodput_gbps": 3.1503,
+        "tls_handshake_ms": 2.864,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 11.55
+      },
+      {
+        "attempt": 2,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.187346,
+        "goodput_gbps": 2.8657,
+        "tls_handshake_ms": 2.937,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 12.18
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.16468,
+        "goodput_gbps": 3.2601,
+        "tls_handshake_ms": 2.583,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 13.0
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.108583,
+        "goodput_gbps": 4.9443,
+        "tls_handshake_ms": 2.533,
+        "winws2_cpu_seconds": 0.0312,
+        "winws2_peak_wset_mib": 11.03
+      },
+      {
+        "attempt": 2,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.10027,
+        "goodput_gbps": 5.3543,
+        "tls_handshake_ms": 2.811,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.04
+      },
+      {
+        "attempt": 2,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.083299,
+        "goodput_gbps": 6.4451,
+        "tls_handshake_ms": 2.616,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 3,
+        "mode": "rxprobe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.181207,
+        "goodput_gbps": 2.9627,
+        "tls_handshake_ms": 2.615,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 12.2
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_observe",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.162411,
+        "goodput_gbps": 3.3056,
+        "tls_handshake_ms": 2.665,
+        "winws2_cpu_seconds": 0.1094,
+        "winws2_peak_wset_mib": 12.51
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_cutoff",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.098151,
+        "goodput_gbps": 5.4698,
+        "tls_handshake_ms": 2.596,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.03
+      },
+      {
+        "attempt": 3,
+        "mode": "rxdesync_wguard",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.096508,
+        "goodput_gbps": 5.563,
+        "tls_handshake_ms": 2.715,
+        "winws2_cpu_seconds": 0.0469,
+        "winws2_peak_wset_mib": 11.05
+      },
+      {
+        "attempt": 3,
+        "mode": "direct",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.37614,
+        "goodput_gbps": 1.4273,
+        "tls_handshake_ms": 2.586,
+        "winws2_cpu_seconds": null,
+        "winws2_peak_wset_mib": null
+      },
+      {
+        "attempt": 3,
+        "mode": "passthrough",
+        "verified_bytes": 67108864,
+        "elapsed_seconds": 0.161194,
+        "goodput_gbps": 3.3306,
+        "tls_handshake_ms": 2.544,
+        "winws2_cpu_seconds": 0.125,
+        "winws2_peak_wset_mib": 11.42
+      }
+    ]
+  }
+}
