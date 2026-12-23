@@ -121,13 +121,17 @@
     - [deepcopy](#deepcopy)
     - [logical_xor](#logical_xor)
     - [array_search](#array_search)
+    - [array_append](#array_append)
+    - [sysname](#sysname)
   - [Работа со строками](#работа-со-строками)
     - [in_list](#in_list)
+    - [make_separator_list](#make_separator_list)
     - [find_next_line](#find_next_line)
   - [Обслуживание raw string](#обслуживание-raw-string)
     - [hex](#hex)
     - [pattern](#pattern)
     - [blob](#blob)
+    - [barray](#barray)
   - [Обслуживание tcp sequence numbers](#обслуживание-tcp-sequence-numbers)
   - [Обслуживание позиций](#обслуживание-позиций)
   - [Диссекция](#диссекция)
@@ -2934,6 +2938,23 @@ function array_field_search(a, f, v)
 
 Линейный поиск в таблице a значения v. `array_field_search` предполагает, что элемент таблицы a - таблица, поиск идет по полю f.
 
+### array_append
+
+```
+function array_append(to, from)
+```
+
+Добавляет элементы из таблицы from в конец таблицы to. обе таблицы должны использовать числовые индексы
+
+### sysname
+
+```
+function sysname()
+```
+
+Возвращает имя системы : `Linux`, `FreeBSD`, `OpenBSD`, `CYGWIN`.
+Отличается от [uname](#uname) тем, что обрезает версию после `CYGWIN` в Windows.
+
 ## Работа со строками
 
 ### in_list
@@ -2943,6 +2964,17 @@ function in_list(s, v)
 ```
 
 Включена ли строка v в список строк через запятую s. Например, `abc` включено в список `xyz,abc,12345`.
+
+### make_separator_list
+
+```
+function make_separator_list(strings, separator, quoter)
+```
+
+Сделать из массива строк одну строку перечисления с разделителем separator. Каждое значение обрамляется quoter.
+separator и quoter могут быть nil.
+
+`strings={"1","2","abc"} separator=',' quoter='"'` => `"1","2","abc"`
 
 ### find_next_line
 
@@ -2992,6 +3024,8 @@ function blob_or_def(desync, name[, def])
 Иначе читается переменная name сначала в desync. Если там нет, берется глобальная переменная.
 Если и ее нет, берется значение def. Если name = nil или пустая строка, вызывается error.
 - blob_or_def - возвращает def, если name = nil, иначе аналогично blob
+
+### barray
 
 ```
 function barray(a, packer)

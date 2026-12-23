@@ -124,13 +124,17 @@
     - [deepcopy](#deepcopy)
     - [logical_xor](#logical_xor)
     - [array_search](#array_search)
+    - [array_append](#array_append)
+    - [sysname](#sysname)
   - [String operations](#string-operations)
     - [in_list](#in_list)
+    - [make_separator_list](#make_separator_list)
     - [find_next_line](#find_next_line)
   - [Raw string handling](#raw-string-handling)
     - [hex](#hex)
     - [pattern](#pattern)
     - [blob](#blob)
+    - [barray](#barray)
   - [TCP sequence number handling](#tcp-sequence-number-handling)
   - [Position handling](#position-handling)
   - [Dissection](#dissection)
@@ -2179,7 +2183,7 @@ Returns the following table :
 
 | Field    | Description |
 | :------- | :---------- |
-| sysname  | system name : Linux, FreeBSD, ... On Windows, it returns a string starting with "CYGWIN" followed by the version.. |
+| sysname  | system name : Linux, FreeBSD, ... On Windows, it returns a string starting with "CYGWIN" followed by the version. |
 | nodename | host name |
 | release  | kernel version |
 | version  | additional kernel version |
@@ -2776,6 +2780,23 @@ function array_field_search(a, f, v)
 
 Performs a linear search in table `a` for value `v`. `array_field_search` assumes that the elements of table `a` are themselves tables, and performs the search on field `f`.
 
+### array_append
+
+```
+function array_append(to, from)
+```
+
+Appends elements from table `from` to table `to`. Both tables must have numeric indices.
+
+### sysname
+
+```
+function sysname()
+```
+
+Returns system name : `Linux`, `FreeBSD`, `OpenBSD`, `CYGWIN`.
+Differs from [uname](#uname) in that it truncates the version after 'CYGWIN' in Windows.
+
 ## String operations
 
 ### in_list
@@ -2785,6 +2806,17 @@ function in_list(s, v)
 ```
 
 Checks whether string `v` is included in a comma-separated list of strings `s`. For example, `abc` is included in the list `xyz,abc,12345`.
+
+### make_separator_list
+
+```
+function make_separator_list(strings, separator, quoter)
+```
+
+Convert an array of strings into a single delimited by separator string. Each value is enclosed by a `quoter`.
+Both separator and quoter can be nil.
+
+`strings={"1","2","abc"} separator=',' quoter='"'` => `"1","2","abc"`
 
 ### find_next_line
 
@@ -2832,6 +2864,8 @@ function blob_or_def(desync, name[, def])
 
 - `blob` is the standard function for retrieving a blob. If `name` starts with `0x`, the remainder is interpreted as a HEX string. Otherwise, the variable `name` is read first from `desync`. If not found there, it is taken from global variables. If it still cannot be found, the value `def` is used. If `name` is `nil` or an empty string, an error is raised.
 - `blob_or_def` returns `def` if `name` is `nil`; otherwise, it behaves identically to `blob`.
+
+### barray
 
 ```
 function barray(a, packer)
