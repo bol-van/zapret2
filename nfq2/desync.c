@@ -598,12 +598,12 @@ static bool send_delayed(t_ctrack *ctrack)
 	return true;
 }
 
-static bool reasm_start(t_reassemble *reasm, uint8_t proto, uint32_t seq, size_t sz, size_t szMax, const uint8_t *data_payload, size_t len_payload)
+static bool reasm_start(t_reassemble *reasm, uint8_t proto, uint32_t seq, size_t szExpected, size_t szMax, const uint8_t *data_payload, size_t len_payload)
 {
 	ReasmClear(reasm);
-	if (sz <= szMax)
+	if (szExpected <= szMax)
 	{
-		if (ReasmInit(reasm, sz, seq))
+		if (ReasmInit(reasm, szMax, seq))
 		{
 			ReasmFeed(reasm, seq, data_payload, len_payload);
 			DLOG("starting reassemble. now we have %zu/%zu\n", reasm->size_present, reasm->size);
@@ -613,7 +613,7 @@ static bool reasm_start(t_reassemble *reasm, uint8_t proto, uint32_t seq, size_t
 			DLOG("reassemble init failed. out of memory\n");
 	}
 	else
-		DLOG("unexpected large payload for reassemble: size=%zu\n", sz);
+		DLOG("unexpected large payload for reassemble: size=%zu\n", szExpected);
 	return false;
 }
 static bool reasm_client_check_window(t_ctrack *ctrack, size_t sz)
@@ -630,11 +630,11 @@ static bool reasm_client_check_window(t_ctrack *ctrack, size_t sz)
 	}
 	return true;
 }
-static bool reasm_client_start(t_ctrack *ctrack, uint8_t proto, t_l7payload pl, size_t sz, size_t szMax, const uint8_t *data_payload, size_t len_payload)
+static bool reasm_client_start(t_ctrack *ctrack, uint8_t proto, t_l7payload pl, size_t szExpected, size_t szMax, const uint8_t *data_payload, size_t len_payload)
 {
 	if (!ctrack) return false;
 	ctrack->reasm_client_payload = pl;
-	return reasm_start(&ctrack->reasm_client, proto, (proto == IPPROTO_TCP) ? ctrack->pos.client.seq_last : 0, sz, szMax, data_payload, len_payload);
+	return reasm_start(&ctrack->reasm_client, proto, (proto == IPPROTO_TCP) ? ctrack->pos.client.seq_last : 0, szExpected, szMax, data_payload, len_payload);
 }
 static bool reasm_feed(t_ctrack *ctrack, t_reassemble *reasm, uint8_t proto, uint32_t seq, const uint8_t *data_payload, size_t len_payload)
 {
@@ -1679,7 +1679,7 @@ static uint8_t dpi_desync_tcp_packet_play(
 					// do not reconstruct unexpected large payload (they are feeding garbage ?)
 					// also do not reconstruct if server window size is low
 					// TLS can be followed by 0-RTT data. do not set minimal buffer (TLSRecordLen)
-					if (!reasm_client_check_window(ps.ctrack, record_len) || !reasm_client_start(ps.ctrack, IPPROTO_TCP, L7P_TLS_CLIENT_HELLO, TCP_MAX_REASM, TCP_MAX_REASM, dis->data_payload, dis->len_payload))
+					if (!reasm_client_check_window(ps.ctrack, record_len) || !reasm_client_start(ps.ctrack, IPPROTO_TCP, L7P_TLS_CLIENT_HELLO, record_len, TCP_MAX_REASM, dis->data_payload, dis->len_payload))
 						goto rediscover;
 				}
 
