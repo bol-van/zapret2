@@ -9,22 +9,22 @@
  * With contributions by Roberto Ierusalimschy.
  * With documentation from Steve Donovan 2012
  */
-/***
- A few Standard I/O functions not already in Lua core.
+ /***
+  A few Standard I/O functions not already in Lua core.
 
-@module posix.stdio
-*/
+ @module posix.stdio
+ */
 
 #include <stdio.h>
 
 #include "_helpers.c"
 
-/***
-Name of controlling terminal.
-@function ctermid
-@treturn string controlling terminal for current process
-@see ctermid(3)
-*/
+ /***
+ Name of controlling terminal.
+ @function ctermid
+ @treturn string controlling terminal for current process
+ @see ctermid(3)
+ */
 static int
 Pctermid(lua_State *L)
 {
@@ -54,7 +54,7 @@ assert (stdio.fileno (io.stdout) == unistd.STDOUT_FILENO)
 static int
 Pfileno(lua_State *L)
 {
-	FILE *f = *(FILE**) luaL_checkudata(L, 1, LUA_FILEHANDLE);
+	FILE *f = *(FILE**)luaL_checkudata(L, 1, LUA_FILEHANDLE);
 	checknargs(L, 1);
 	return pushresult(L, fileno(f), NULL);
 }
@@ -62,8 +62,8 @@ Pfileno(lua_State *L)
 
 /* This helper function is adapted from Lua 5.3's liolib.c */
 static int
-stdio_fclose (lua_State *L) {
-	int res = -1;    
+stdio_fclose(lua_State *L) {
+	int res = -1;
 	luaL_Stream *p = ((luaL_Stream *)luaL_checkudata(L, 1, LUA_FILEHANDLE));
 	if (p->f == NULL)
 		return 0;
@@ -73,27 +73,48 @@ stdio_fclose (lua_State *L) {
 }
 
 // PATCHED FOR LUAJIT COMPAT
+#if LUA_VERSION_NUM == 501 && defined(luaconf_h) // LuaJIT
+typedef struct {
+	FILE *fp;
+	uint32_t type;
+} lj_IOFileUD;
+static int pushfile(lua_State *L, int fd, const char *mode) {
+	// dirty HACK
+	FILE *F = fdopen(fd, mode);
+	if (!F)
+	{
+		lua_pushnil(L);
+		lua_pushstring(L, strerror(errno));
+		return 0;
+	}
 
-/* This function could be used more generally; see */
-static int
-pushfile (lua_State *L, int fd, const char *mode) {
-#if defined(luaconf_h) /* LuaJIT */
-	char path[64];
-	snprintf(path, sizeof(path), "/dev/fd/%d", fd);
-
+	// create legal LuaJIT file object
 	lua_getglobal(L, "io");
 	lua_getfield(L, -1, "open");
-	lua_remove(L, -2);	// remove io table
-	lua_pushstring(L, path);
+	lua_remove(L, -2);
+	lua_pushstring(L, "/dev/null");
 	lua_pushstring(L, mode);
-	lua_call(L, 2, 2);	// call io.open(path, mode) -> file, err
+	lua_call(L, 2, 2); // -> file, err
 
-	if (lua_isnil(L, -2)) return 0; // leave nil, err from io.open
+	if (lua_isnil(L, -2)) {
+		fclose(F);
+		return 0; // nil, err on the stack
+	}
+	lua_pop(L, 1); // remove err, leave only FILE* userdata
 
-	lua_pop(L, 1); // leave file on the top
-	close(fd);     // io.open opened new fd through /dev/fd, close old
+	// replace FILE* inside luajit structure
+	lj_IOFileUD *ud = (lj_IOFileUD *)lua_touserdata(L, -1);
+	if (ud->fp != NULL) {
+		fclose(ud->fp); // close "/dev/null"
+	}
+	ud->fp = F;
+	ud->type = 0; // IOFILE_TYPE_FILE: close through fclose()
+
 	return 1;
+}
 #else
+/* This function could be used more generally; see */
+static int pushfile(lua_State *L, int fd, const char *mode) {
 	luaL_Stream *p = (luaL_Stream *)lua_newuserdata(L, sizeof(luaL_Stream));
 	luaL_getmetatable(L, LUA_FILEHANDLE);
 	lua_setmetatable(L, -2);
@@ -111,8 +132,8 @@ pushfile (lua_State *L, int fd, const char *mode) {
 	p->closef = stdio_fclose;
 	p->f = fdopen(fd, mode);
 	return p->f != NULL;
-#endif
 }
+#endif
 
 /***
 Create a Lua file object from a file descriptor.
@@ -166,10 +187,10 @@ Prename(lua_State *L)	/** rename(oldpath, newpath) */
 
 static const luaL_Reg posix_stdio_fns[] =
 {
-	LPOSIX_FUNC( Pctermid		),
-	LPOSIX_FUNC( Pfileno		),
-	LPOSIX_FUNC( Pfdopen		),
-	LPOSIX_FUNC( Prename		),
+	LPOSIX_FUNC(Pctermid),
+	LPOSIX_FUNC(Pfileno),
+	LPOSIX_FUNC(Pfdopen),
+	LPOSIX_FUNC(Prename),
 	{NULL, NULL}
 };
 
@@ -193,9 +214,9 @@ Any constants not available in the underlying system will be `nil` valued.
 @usage
   -- Print stdio constants supported on this host.
   for name, value in pairs (require "posix.stdio") do
-    if type (value) == "number" then
-      print (name, value)
-     end
+	if type (value) == "number" then
+	  print (name, value)
+	 end
   end
 */
 
@@ -208,13 +229,13 @@ luaopen_posix_stdio(lua_State *L)
 
 	/* stdio.h constants */
 	/* Those that are omitted already have a Lua interface, or alternative. */
-	LPOSIX_CONST( _IOFBF		);
-	LPOSIX_CONST( _IOLBF		);
-	LPOSIX_CONST( _IONBF		);
-	LPOSIX_CONST( BUFSIZ		);
-	LPOSIX_CONST( EOF		);
-	LPOSIX_CONST( FOPEN_MAX		);
-	LPOSIX_CONST( FILENAME_MAX	);
+	LPOSIX_CONST(_IOFBF);
+	LPOSIX_CONST(_IOLBF);
+	LPOSIX_CONST(_IONBF);
+	LPOSIX_CONST(BUFSIZ);
+	LPOSIX_CONST(EOF);
+	LPOSIX_CONST(FOPEN_MAX);
+	LPOSIX_CONST(FILENAME_MAX);
 
 	return 1;
 }
