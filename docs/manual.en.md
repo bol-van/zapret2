@@ -1168,7 +1168,7 @@ The interpreter mode is provided to utilize Lua engine to run external scripts w
 It can be useful for any purpose - for example, to implement your own strategy testing scripts.
 For simple scripts shell is enough but shell programming becomes nightmare when scripts become too complex and operate with complex data structures.
 
-You can use 'os.execute' to launch the engine and test tools.
+You can use 'os.execute' or [built-in modules](#builtin-modules) to launch the engine and test tools.
 If nfqws2 is linked dynamically you can load any external Lua modules.
 
 System environment variables `EXEDIR` and `EXE` contain program directory and executable name with absolute path.
@@ -1179,10 +1179,15 @@ This means you won’t have to reinvent the wheel when you need to launch an int
 
 In interpreter mode even when statically linked the `linenoise` module (designed for interactive user interaction via the terminal) is available, as is a subset of the `luaposix` module.
 `luaposix` provides a wide range of calls for managing files, processes and signals, along with utility functions for handling file paths and more.
-It has been stripped down to reduce the size of the binary. If you prefer, you can disable the loading of built-in modules by using the `--lua-mods=0` flag and instead use full-featured dynamic modules.
+It has been stripped down to reduce the size of the binary. The `spawn.posix` module is a wrapper around the `posix_spawn` function family.
+Especially helpful in CYGWIN - it often fails to fork because of DLL address conflict.
+
+If you prefer, you can disable the loading of built-in modules by using the `--lua-mods=0` flag and instead use dynamic modules.
 Outside of interpreter mode, these built-in modules are not available.
 
 [luaposix docs](https://luaposix.github.io/luaposix)
+
+[spawn.posix page](https://github.com/daurnimator/lua-spawn) (no docs, learn by examples)
 
 [luanoise docs](https://github.com/hoelzro/lua-linenoise)
 
