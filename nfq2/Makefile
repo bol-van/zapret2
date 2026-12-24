@@ -26,8 +26,8 @@ LIBS_CYGWIN32 = -lwindivert32
 LIBS_CYGWIN64 = -lwindivert64
 RES_CYGWIN32 = windows/res/winws_res32.o
 RES_CYGWIN64 = windows/res/winws_res64.o
-SRC_FILES = *.c crypto/*.c
-SRC_FILES_ANDROID = $(SRC_FILES) andr/*.c
+SRC_FILES = *.c compat/spawn.c crypto/*.c
+SRC_FILES_ANDROID = $(SRC_FILES) compat/andr/*.c
 
 ifeq ($(LUAEXPORT),1)
  LDFLAGS_LUAEXPORT = -Wl,--dynamic-list=luaexport.txt -fvisibility=hidden
@@ -48,6 +48,12 @@ ifneq ($(LUAPOSIX),0)
  SRC_MODULES += lua_posix/ext/posix.c
 else
  CFLAGS_MODULES += -DHAS_LUAPOSIX=0
+endif
+
+ifneq ($(LUASPAWN),0)
+ SRC_MODULES += lua_spawn/posix.c
+else
+ CFLAGS_MODULES += -DHAS_LUASPAWN=0
 endif
 
 ifneq ($(LINENOISE),0)

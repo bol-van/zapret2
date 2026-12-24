@@ -618,7 +618,7 @@ static bool reasm_start(t_reassemble *reasm, uint8_t proto, uint32_t seq, size_t
 }
 static bool reasm_client_check_window(t_ctrack *ctrack, size_t sz)
 {
-	// if pcounter==0 it means we dont know server window size - no incoming packets redirected ?
+	// if server.pcounter>0 it means we have server winsize
 	if (ctrack && ctrack->pos.server.pcounter && (ctrack->pos.server.winsize_calc < sz))
 	{
 		// this is rare but possible situation

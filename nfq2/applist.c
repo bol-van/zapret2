@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "applist.h"
 
 #if HAS_APPLIST == 1
@@ -36,7 +37,7 @@ typedef struct in6_addr IN6_ADDR, *PIN6_ADDR, *LPIN6_ADDR;
 #include <errno.h>
 
 #ifdef __ANDROID__
-#include "andr/ifaddrs.h"
+#include "compat/andr/ifaddrs.h"
 #else
 #include <ifaddrs.h>
 #endif

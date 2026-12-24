@@ -21,7 +21,7 @@
 
 // OLD ANDROID FIX
 #ifdef __ANDROID__
-#include "../../andr/glob.h"
+#include "../../compat/andr/glob.h"
 #else
 #include <glob.h>
 #endif
