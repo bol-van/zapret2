@@ -897,7 +897,7 @@ pktws_ipt_prepare()
 			# disable PF to avoid interferences
 			pf_is_avail && pfctl -qd
 			for ip in $3; do
-				IPFW_ADD divert $IPFW_DIVERT_PORT $1 from me to $ip $2 proto ip${IPV} out not diverted
+				IPFW_ADD divert $IPFW_DIVERT_PORT $1 from me to $ip $2 ipversion ${IPV} out not diverted
 			done
 			;;
 		opf)
@@ -973,7 +973,7 @@ pktws_ipt_prepare_tcp()
 			;;
 		ipfw)
 			for ip in $2; do
-				IPFW_ADD divert $IPFW_DIVERT_PORT tcp from $ip $1 to me proto ip${IPV} tcpflags syn,ack in not diverted
+				IPFW_ADD divert $IPFW_DIVERT_PORT tcp from $ip $1 to me ipversion ${IPV} tcpflags syn,ack in not diverted
 			done
 			;;
 	esac
