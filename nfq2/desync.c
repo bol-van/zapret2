@@ -1655,6 +1655,7 @@ static uint8_t dpi_desync_tcp_packet_play(
 				}
 			}
 		}
+
 		if (ps.l7payload==L7P_TLS_CLIENT_HELLO || ps.ctrack_replay && ps.ctrack_replay->reasm_client_payload==L7P_TLS_CLIENT_HELLO && !ReasmIsEmpty(&ps.ctrack_replay->reasm_client))
 		{
 			ps.l7payload = L7P_TLS_CLIENT_HELLO;
@@ -1671,7 +1672,8 @@ static uint8_t dpi_desync_tcp_packet_play(
 				{
 					// do not reconstruct unexpected large payload (they are feeding garbage ?)
 					// also do not reconstruct if server window size is low
-					if (!reasm_client_start(ps.ctrack, IPPROTO_TCP, L7P_TLS_CLIENT_HELLO, TLSRecordLen(dis->data_payload), TCP_MAX_REASM, dis->data_payload, dis->len_payload))
+					// TLS can be followed by 0-RTT data. do not set minimal buffer (TLSRecordLen)
+					if (!reasm_client_start(ps.ctrack, IPPROTO_TCP, L7P_TLS_CLIENT_HELLO, TCP_MAX_REASM, TCP_MAX_REASM, dis->data_payload, dis->len_payload))
 						goto rediscover;
 				}
 
@@ -1687,8 +1689,11 @@ static uint8_t dpi_desync_tcp_packet_play(
 						DLOG_ERR("rawpacket_queue failed !\n");
 						goto reasm_cancel_rediscover;
 					}
-					if (ReasmIsFull(&ps.ctrack->reasm_client))
+					if (bReqFull)
 					{
+						size_t record_len = TLSRecordLen(rdata_payload);
+						if (ps.ctrack->reasm_client.size_present > record_len)
+							DLOG("extra TLS data : record_len=%zu present=%zu\n", record_len, ps.ctrack->reasm_client.size_present);
 						replay_queue(&ps.ctrack->delayed);
 						reasm_client_fin(ps.ctrack);
 					}
