@@ -392,7 +392,7 @@ v0.9.4.3
 
 1.1.0
 
-* nfqws2: linenoise, spawn.posix and partial luaposix static modules available in --interpreter mode
+* nfqws2: linenoise and partial luaposix static modules available in --interpreter mode
 * nfqws2: applist filter
 * nfqws2: EXE env variable
 * nfqws2: allow TLS reasm with extra 0-RTT data

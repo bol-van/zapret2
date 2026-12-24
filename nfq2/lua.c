@@ -4738,18 +4738,6 @@ static void lua_init_static_luaposix(void)
 	lua_pop(params.L, 2);
 }
 #endif
-#if HAS_LUASPAWN == 1
-int luaopen_spawn_posix(lua_State *L);
-static void lua_init_static_spawn_posix(void)
-{
-	lua_getglobal(params.L, "package");
-	lua_getfield(params.L, -1, "preload");
-	DLOG("LUA MODULE: spawn.posix\n");
-	lua_pushcfunction(params.L, luaopen_spawn_posix);
-	lua_setfield(params.L, -2, "spawn.posix");
-	lua_pop(params.L, 2);
-}
-#endif
 
 #if HAS_LINENOISE == 1
 int luaopen_linenoise(lua_State *L);
@@ -4771,9 +4759,6 @@ static void lua_init_static_modules(void)
 
 #if HAS_LUAPOSIX == 1
 	lua_init_static_luaposix();
-#endif
-#if HAS_LUASPAWN == 1
-	lua_init_static_spawn_posix();
 #endif
 #if HAS_LINENOISE == 1
 	lua_init_static_linenoise();

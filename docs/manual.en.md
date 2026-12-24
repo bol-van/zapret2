@@ -1179,15 +1179,12 @@ This means you won’t have to reinvent the wheel when you need to launch an int
 
 In interpreter mode even when statically linked the `linenoise` module (designed for interactive user interaction via the terminal) is available, as is a subset of the `luaposix` module.
 `luaposix` provides a wide range of calls for managing files, processes and signals, along with utility functions for handling file paths and more.
-It has been stripped down to reduce the size of the binary. The `spawn.posix` module is a wrapper around the `posix_spawn` function family.
-Especially helpful in CYGWIN - it often fails to fork because of DLL address conflict.
+It has been stripped down to reduce the size of the binary.
 
 If you prefer, you can disable the loading of built-in modules by using the `--lua-mods=0` flag and instead use dynamic modules.
 Outside of interpreter mode, these built-in modules are not available.
 
 [luaposix docs](https://luaposix.github.io/luaposix)
-
-[spawn.posix page](https://github.com/daurnimator/lua-spawn) (no docs, learn by examples)
 
 [luanoise docs](https://github.com/hoelzro/lua-linenoise)
 

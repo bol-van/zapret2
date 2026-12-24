@@ -29,12 +29,6 @@ SRC_MODULES =
  CFLAGS_MODULES += -DHAS_LUAPOSIX=0
 .endif
 
-.if !defined(LUAPOSIX) || $(LUASPAWN) != "0"
- SRC_MODULES += lua_spawn/posix.c
-.else
- CFLAGS_MODULES += -DHAS_LUASPAWN=0
-.endif
-
 .if !defined(LINENOISE) || $(LINENOISE) != "0"
  SRC_MODULES += lua_linenoise/*.c lua_linenoise/encodings/*.c
 .else

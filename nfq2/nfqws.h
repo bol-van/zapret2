@@ -14,10 +14,6 @@
 #define HAS_LUAPOSIX 1
 #endif
 
-#ifndef HAS_LUASPAWN
-#define HAS_LUASPAWN 1
-#endif
-
 #ifndef HAS_LINENOISE
 #define HAS_LINENOISE 1
 #endif
