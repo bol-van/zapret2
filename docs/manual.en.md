@@ -130,6 +130,7 @@
     - [in_list](#in_list)
     - [make_separator_list](#make_separator_list)
     - [find_next_line](#find_next_line)
+    - [tokenize](#tokenize)
   - [Raw string handling](#raw-string-handling)
     - [hex](#hex)
     - [pattern](#pattern)
@@ -2785,10 +2786,10 @@ Performs a linear search in table `a` for value `v`. `array_field_search` assume
 ### array_append
 
 ```
-function array_append(to, from)
+function array_append(...)
 ```
 
-Appends elements from table `from` to table `to`. Both tables must have numeric indices.
+Appends elements from all table arguments. All tables must have numeric indices.
 
 ### sysname
 
@@ -2828,6 +2829,15 @@ function find_next_line(s, pos)
 
 Works with multiline text `s`. Lines are separated by EOL characters - `\n` or `\r\n`.
 Returns two values: the starting position of the current line and the starting position of the next line (or the end of the text `s` if no more lines remain).
+
+### tokenize
+
+```
+function tokenize(s, match)
+```
+
+Splits the string `s` based on the regular expression `match` and returns a table.
+If `match` is not specified, the value `%S+` is used. It means split by words separated by spaces or tabs.
 
 ## Raw string handling
 

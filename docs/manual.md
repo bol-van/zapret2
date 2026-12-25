@@ -127,6 +127,7 @@
     - [in_list](#in_list)
     - [make_separator_list](#make_separator_list)
     - [find_next_line](#find_next_line)
+    - [tokenize](#tokenize)
   - [Обслуживание raw string](#обслуживание-raw-string)
     - [hex](#hex)
     - [pattern](#pattern)
@@ -2944,10 +2945,10 @@ function array_field_search(a, f, v)
 ### array_append
 
 ```
-function array_append(to, from)
+function array_append(...)
 ```
 
-Добавляет элементы из таблицы from в конец таблицы to. обе таблицы должны использовать числовые индексы
+Соединяет элементы из всех таблиц аргументов в одну таблицу и возвращает ее. Все таблицы используют числовые индекса.
 
 ### sysname
 
@@ -2987,6 +2988,15 @@ function find_next_line(s, pos)
 
 Работает с многострочным текстом s. Строки разделяются EOL - '\n' или '\r\n'.
 Возвращается 2 значения - позиция начала строки и начала следующей строки, либо конца текста s, если строк больше нет.
+
+### tokenize
+
+```
+function tokenize(s, match)
+```
+
+Разбивает строку s по regexp `match` и возвращает таблицу.
+Если match не задан, используется значение `%S+`, то есть не пробелы и не табуляции - выполняется разбивка по словам.
 
 ## Обслуживание raw string
 

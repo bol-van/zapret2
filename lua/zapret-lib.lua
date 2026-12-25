@@ -360,12 +360,16 @@ function pos_parse(spos)
 	return nil
 end
 
-function array_append(to, from)
-	if from then
-		for i = 1, #from do
-			to[#to+1] = from[i]
+-- create and return new array with elements from any number of arrays
+function array_append(...)
+	local args = {...} -- собираем все аргументы в таблицу
+	local all = {}
+	for a, v in ipairs(args) do
+		for i = 1, #v do
+			all[#all+1] = v[i]
 		end
 	end
+	return all
 end
 -- convert array a to packed string using 'packer' function. only numeric indexes starting from 1, order preserved
 function barray(a, packer)
@@ -389,6 +393,8 @@ function btable(a, packer)
 		return table.concat(sa)
 	end
 end
+
+
 -- sequence comparision functions. they work only within 2G interval
 -- seq1>=seq2
 function seq_ge(seq1, seq2)
@@ -663,6 +669,16 @@ function find_next_line(s, pos)
 		p1 = #s
 	end
 	return p1,p2
+end
+-- "aa bb ccc" => {"aa","bb","ccc"}
+function tokenize(s, match)
+	if not s then return nil end
+	local parts={}
+	local m = match or "%S+"
+	for part in string.gmatch(s, m) do
+		table.insert(parts, part)
+	end
+	return parts
 end
 
 -- return uname with CYGWIN case fixed
