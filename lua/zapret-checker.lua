@@ -75,8 +75,8 @@ local function prepare()
 		if not ZAPRET_BASE then
 			error("ZAPRET_BASE not found")
 		end
-		if not LUADIR then LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua") end
-		if not MDIG then MDIG=posix_stdlib.realpath(ZAPRET_BASE.."/mdig/mdig") end
+		LUADIR=posix_stdlib.realpath(LUADIR or (ZAPRET_BASE.."/lua"))
+		MDIG=posix_stdlib.realpath(MDIG or (ZAPRET_BASE.."/mdig/mdig"))
 	else
 		-- guess where MDIG and LUADIR are
 		-- EXE and EXEDIR point to the real binary path, not to the link it was launched from
