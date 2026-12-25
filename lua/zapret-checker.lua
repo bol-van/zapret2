@@ -97,10 +97,9 @@ local function prepare()
 		if LUADIR then
 			LUADIR=posix_stdlib.realpath(LUADIR)
 		else
-			if not ZAPRET_BASE then
-				error("LUADIR not found")
+			if ZAPRET_BASE then
+				LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua")
 			end
-			LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua")
 		end
 	end
 	if not MDIG then
