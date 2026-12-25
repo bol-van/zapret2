@@ -46,6 +46,7 @@ CHECKER = {
 }
 
 local posix_sys_wait = require "posix.sys.wait"
+local posix_sys_stat = require "posix.sys.stat"
 local posix_unistd = require "posix.unistd"
 local posix_stdio = require "posix.stdio"
 local posix_libgen = require "posix.libgen"
@@ -64,8 +65,15 @@ local PROCESS_GROUP_ID
 -- fill constants once
 local function prepare()
 	UNAME=sysname()
-	ZAPRET_BASE=posix_libgen.dirname(os.getenv('EXEDIR'))
-	MDIG=ZAPRET_BASE..'/mdig/mdig'
+	local exedir = os.getenv('EXEDIR')
+	ZAPRET_BASE=posix_libgen.dirname(exedir)
+	MDIG=exedir.."/mdig"
+	if not posix_sys_stat.stat(MDIG) then
+		MDIG=ZAPRET_BASE..'/mdig/mdig'
+		if not posix_sys_stat.stat(MDIG) then
+			error("mdig not found")
+		end
+	end
 	LUABASE={'--lua-init=@'..ZAPRET_BASE..'/lua/zapret-lib.lua', '--lua-init=@'..ZAPRET_BASE..'/lua/zapret-antidpi.lua'}
 end
 
