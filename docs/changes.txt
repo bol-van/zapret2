@@ -397,3 +397,4 @@ v0.9.4.3
 * nfqws2: EXE env variable
 * nfqws2: allow TLS reasm with extra 0-RTT data
 * zapret-lib: sysname, array_append, table_append, tokenize
+* zapret-checker

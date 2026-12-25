@@ -1,0 +1,1000 @@
+--[[
+
+This is example code for possible own blockcheck support.
+If somebody wants to implement their own blockcheck, they can use this code as a start.
+
+It supports Linux (nftables only), FreeBSD and CYGWIN.
+It uses --interpreter mode of pktws itself and does not require shell scripts.
+
+Start exploring from the luacheck_example() and luacheck_example_interactive() functions.
+To implement custom check logic write your own tester function. See strategy_curl_list_tester().
+
+Example command :
+
+/opt/zapret2/nfq2/nfqws2 --interpreter \
+ --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
+ --lua-init="luacheck_example()"
+
+/opt/zapret2/nfq2/nfqws2 --interpreter \
+ --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
+ --lua-init="luacheck_example_interactive()"
+
+INTERPRETER MODE ONLY OR WILL NOT WORK  !
+UNSOLVED: cygwin often fails to fork. partially fixed by retry
+
+]]
+
+-- overridable config than remains unchanged during all tests
+CHECKER = {
+	-- pktws bringup wait in sec. on fast systems can be decreased to something like 0.01-0.02
+	PKTWS_WAIT=tonumber(os.getenv("PKTWS_WAIT")) or 0.1,
+	PKTWS_UID=os.getenv("PKTWS_UID") or "1:3003",
+
+	QNUM=os.getenv("QNUM") or (50000 + getpid()%14000),
+	DESYNC_MARK=tonumber(os.getenv("DESYNC_MARK")) or 0x10000000,
+	NFT_TABLE="luacheck-"..getpid(),
+
+	IPFW_RULE_NUM=os.getenv("IPFW_RULE_NUM") or (1000+getpid()%14000),
+	IPFW_DIVERT_PORT=os.getenv("IPFW_DIVERT_PORT") or (50000 + getpid()%14000),
+
+	USER_AGENT=os.getenv("USER_AGENT") or "Mozilla",
+	CURL_CMD=os.getenv("CURL_CMD") or "0",
+	CURL=os.getenv("CURL") or "curl",
+	-- in sec
+	CURL_MAX_TIME=os.getenv("CURL_MAX_TIME") or "1.5",
+	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {},
+
+	REPEATS=tonumber(os.getenv("REPEATS")) or 1,
+	PARALLEL=tonumber(os.getenv("PARALLEL")) or 0,
+	-- quick, standard, force
+	SCANLEVEL=os.getenv("SCANLEVEL")
+}
+
+local posix_sys_wait = require "posix.sys.wait"
+local posix_unistd = require "posix.unistd"
+local posix_stdio = require "posix.stdio"
+local posix_libgen = require "posix.libgen"
+local posix_time = require "posix.time"
+local posix_signal = require "posix.signal"
+local posix_glob = require "posix.glob"
+
+-- lua exit guard timer. if something goes wrong it fill not let pktws run in the background indefinitely
+local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
+local UNAME, ZAPRET_BASE, MDIG, LUABASE
+local WIN_L3PROTO, WIN_L4PROTO, WIN_PORT, WIN_IP_FILTER
+local MDIG_CACHE={}
+local CURL_HDR_FILE="/tmp/luacheck-hdr-"..getpid()
+local PROCESS_GROUP_ID
+
+-- fill constants once
+local function prepare()
+	UNAME=sysname()
+	ZAPRET_BASE=posix_libgen.dirname(os.getenv('EXEDIR'))
+	MDIG=ZAPRET_BASE..'/mdig/mdig'
+	LUABASE={'--lua-init=@'..ZAPRET_BASE..'/lua/zapret-lib.lua', '--lua-init=@'..ZAPRET_BASE..'/lua/zapret-antidpi.lua'}
+end
+
+prepare()
+
+function process_wait_all()
+	while (posix_sys_wait.wait()) do end
+end
+function process_kill_wait(pid, signal)
+	posix_signal.kill(pid, signal)
+	posix_sys_wait.wait(pid);
+end
+function kill_all_children(signal)
+	if PROCESS_GROUP_ID then
+		posix_signal.killpg(PROCESS_GROUP_ID, signal)
+	end
+end
+function wait_all_children()
+	if PROCESS_GROUP_ID then
+		posix_sys_wait.wait(-PROCESS_GROUP_ID)
+	end
+end
+
+-- read everything in posix fd and return as a string
+function fd_readall(fd, chunk_size)
+	local data = {}
+	local i=1
+	local errmsg, err
+
+	if not chunk_size then chunk_size=0x10000 end -- 64K by default
+
+	while true do
+		data[i], errmsg, err = posix_unistd.read(fd, chunk_size)
+		if not data[i] then
+			return nil, errmsg, err
+		elseif #data[i]==0 then
+			return table.concat(data)
+		end
+		i=i+1
+	end
+end
+
+PROCESS_STD_CLOSE=1
+PROCESS_STD_REDIRECT=2
+-- stdout, stderr, stdin take nil (inherit parent fd), PROCESS_STD_CLOSE, PROCESS_STD_REDIRECT or lua io.file handle
+-- return {pid, stdout, stderr, stdin} if success. std* are io.file handles
+-- stdout,stderr,stderr available only if mode = PROCESS_STD_REDIRECT
+-- return {errcode, errmsg} if failed
+-- special exit code 127 if exec failed. can read exec errmsg from stderr if redirected
+local function process_execute_real(exe, arg, stdout, stderr, stdin)
+	local argv, pid, errmsg, err, nothing
+	local stdout_r, stdout_w, stdout_r, stdout_w, stdin_r, stdin_w
+
+	if stdout==PROCESS_STD_REDIRECT then
+		stdout_r,stdout_w,err = posix_unistd.pipe()
+		if not stdout_r then
+			errmsg = stdout_w
+			goto err
+		end
+	end
+	if stderr==PROCESS_STD_REDIRECT then
+		stderr_r,stderr_w,err = posix_unistd.pipe()
+		if not stderr_r then
+			errmsg = stdout_w
+			goto err
+		end
+	end
+	if stdin==PROCESS_STD_REDIRECT then
+		stdin_r,stdin_w,err = posix_unistd.pipe()
+		if not stdin_r then
+			errmsg = stdin_w
+			goto err
+		end
+	end
+
+	argv = arg
+	argv[0] = exe
+
+	collectgarbage("collect") -- minimize process memory size (important in CYGWIN)
+	pid, errmsg, err = posix_unistd.fork()
+	if pid == nil then
+		goto err
+	elseif pid == 0 then
+		if not PROCESS_GROUP_ID or not posix_unistd.setpid("p", 0, PROCESS_GROUP_ID) then
+			-- group died. renew group id
+			posix_unistd.setpid("p", 0, 0)
+		end
+
+		if io.type(stdout) == "file" then
+			posix_unistd.dup2(posix_stdio.fileno(stdout), posix_unistd.STDOUT_FILENO)
+			stdout:close()
+		elseif stdout_r then
+			posix_unistd.close(stdout_r)
+			posix_unistd.dup2(stdout_w, posix_unistd.STDOUT_FILENO)
+			posix_unistd.close(stdout_w)
+		elseif stdout == PROCESS_STD_CLOSE then
+			posix_unistd.close(posix_unistd.STDOUT_FILENO)
+
+		end
+		if io.type(stderr) == "file" then
+			posix_unistd.dup2(posix_stdio.fileno(stderr), posix_unistd.STDERR_FILENO)
+			stderr:close()
+		elseif stderr_r then
+			posix_unistd.close(stderr_r)
+			posix_unistd.dup2(stderr_w, posix_unistd.STDERR_FILENO)
+			posix_unistd.close(stderr_w)
+		elseif stderr == PROCESS_STD_CLOSE then
+			posix_unistd.close(posix_unistd.STDERR_FILENO)
+		end
+		if io.type(stdin) == "file" then
+			posix_unistd.dup2(posix_stdio.fileno(stdin), posix_unistd.STDIN_FILENO)
+			stdin:close()
+		elseif stdin_w then
+			posix_unistd.close(stdin_w)
+			posix_unistd.dup2(stdin_r, posix_unistd.STDIN_FILENO)
+			posix_unistd.close(stdin_r)
+		elseif stdin == PROCESS_STD_CLOSE then
+			posix_unistd.close(posix_unistd.STDIN_FILENO)
+		end
+		nothing, errmsg, err = posix_unistd.execp(exe, argv)
+		posix_unistd.write(posix_unistd.STDERR_FILENO, errmsg.."\n")
+		posix_unistd._exit(127)
+	else
+		if not PROCESS_GROUP_ID then PROCESS_GROUP_ID=pid end
+		if not posix_unistd.setpid("p", pid, PROCESS_GROUP_ID) then
+			-- group died. renew group id
+			PROCESS_GROUP_ID=pid
+		end
+
+		local stdout_f, stderr_f
+		if stdout_r then
+			stdout_f, errmsg, err = posix_stdio.fdopen(stdout_r, "r")
+			if not stdout_f then goto err end
+			stdout_r = nil -- fd ownership transferred to lua object
+		end
+		if stderr_r then
+			stderr_f, errmsg, err = posix_stdio.fdopen(stderr_r, "r")
+			if not stderr_f then goto err end
+			stderr_r = nil -- fd ownership transferred to lua object
+		end
+		if stdin_w then
+			stdin_f, errmsg, err = posix_stdio.fdopen(stdin_w, "w")
+			if not stdin_f then goto err end
+		end
+		if stdout_w then posix_unistd.close(stdout_w) end
+		if stderr_w then posix_unistd.close(stderr_w) end
+		if stdin_r then posix_unistd.close(stdin_r) end
+		return { pid = pid, stdout = stdout_f, stderr = stderr_f, stdin = stdin_f }
+	end
+
+::err::
+	for i,f in pairs({stdout_f, stderr_f, stdin_f}) do
+		if io.type(f)=='file' then f:close() end
+	end
+	for i,fd in pairs({stdout_r,stdout_w,stderr_r,stderr_w,stdin_r,stdin_w}) do
+		if fd then posix_unistd.close(fd) end
+	end
+	return { errmsg = errmsg, errcode = err }
+end
+-- cygwin failed fork fixer. it often helps if fork fails but it can't help if exec fails
+-- fork fails more often than exec
+function process_execute(...)
+	local p, tries
+	tries=0
+	repeat
+		p = process_execute_real(...)
+		tries = tries + 1
+	until UNAME~="CYGWIN" or p.pid or p.errcode~=11 or tries>5 -- fix cygwin failed fork
+	return p
+end
+
+function process_execute_wait(exe, arg, stdout, stderr)
+	local p = process_execute(exe, arg, stdout, stderr)
+	if p.pid then
+		local pid,r2,r3 = posix_sys_wait.wait(p.pid)
+		if pid then
+			p.status = r2
+			p.exit_code = r3
+		else
+			p.wait_errmsg = r2
+			p.wait_errcode = r3
+		end
+	end
+	return p
+end
+
+-- l3proto=4|6
+-- return nil, errcode (number or string), errmsg  if failed
+function mdig_resolve(l3proto, host)
+	local p = process_execute(MDIG, {"--family="..l3proto}, PROCESS_STD_REDIRECT, nil, PROCESS_STD_REDIRECT)
+	if not p.pid then return nil, p.errcode, p.errmsg end
+	p.stdin:write(host,"\n")
+	--p.stdin:flush()
+	p.stdin:close()
+
+	local out = p.stdout:read("*a")
+	p.stdout:close()
+
+	local ips = {}
+	for line in out:gmatch("([^\r\n]*)\r?\n?") do
+		if #line>0 then
+			table.insert(ips, line)
+		end
+	end
+
+	local pid,r2,r3 = posix_sys_wait.wait(p.pid)
+	if not pid then
+		return nil, r3, r2
+	elseif r3==127 then
+		return nil, "dig_failed", "mdig exec error"
+	elseif r3~=0 then
+		return nil, "dig_failed", "mdig returned error code : "..r3
+	end
+
+	if #ips==0 then
+		return nil, "unresolvable", "no ipv"..l3proto.." address for "..host
+	end
+
+	return ips
+end
+-- cached version of mdig_resolve. resolve only once then remember
+function mdig_resolve_cached(l3proto, host)
+	if MDIG_CACHE[host] and MDIG_CACHE[host][l3proto] then
+		return MDIG_CACHE[host][l3proto]
+	end
+	local ips,errcode,errmsg = mdig_resolve(l3proto, host)
+	if ips then
+		if not MDIG_CACHE[host] then MDIG_CACHE[host]={} end
+		MDIG_CACHE[host][l3proto] = ips
+		return ips
+	end
+	return ips,errcode,errmsg
+end
+
+-- l3proto=4|6
+-- l4proto=tcp|udp
+-- return target table for curl_test
+-- return nil, errcode (string), errmsg  if failed
+function curl_prepare_target(l3proto, l4proto, url, curl_opt)
+	local dis = dissect_url(url)
+	if not dis or not dis.domain or not dis.proto then
+		return nil, "bad_url", "invalid URL : "..url
+	end
+
+	local target = {}
+	if dis.port then
+		target.port = dis.port
+	elseif dis.proto=="http" then
+		target.port = 80
+	elseif dis.proto=="https" then
+		target.port = 443
+	else
+		return nil, "bad_proto", "proto unsupported : "..dis_proto
+	end
+
+	local errcode,errmsg
+	target.ips,errcode,errmsg = mdig_resolve_cached(l3proto,dis.domain)
+	if not target.ips then
+		return nil,errcode,errmsg
+	end
+
+	target.l3proto = l3proto
+	target.l4proto = l4proto
+	target.domain = dis.domain
+	target.proto = dis.proto
+	target.url = url
+
+	-- save some memory and cpu - do not copy arrays if not needed
+	if #CHECKER.CURL_OPT==0 then
+		target.curl_opt = curl_opt
+	elseif not curl_opt or #curl_opt==0 then
+		target.curl_opt = CHECKER.CURL_OPT
+	else
+		target.curl_opt = array_append(curl_opt, CHECKER.CURL_OPT)
+	end
+
+	return target
+end
+-- return {http_code, redirect_location, dpi_redirect}
+function parse_http_hdr(hdrfile, domain)
+	local res = {}
+	local f=io.open(hdrfile)
+	if f then
+		local hdr = f:read("*a")
+		local hdis = http_dissect_reply(hdr)
+		if hdis and (hdis.code==302 or hdis.code==307) then
+			res.http_code = hdis.code
+			local idx_loc = array_field_search(hdis.headers, "header_low", "location")
+			if idx_loc then
+				res.redirect_location = hdis.headers[idx_loc].value
+				res.dpi_redirect = is_dpi_redirect(domain, res.redirect_location)
+			end
+		end
+		f:close()
+	end
+	return res
+end
+-- return {http_code, redirect_location, dpi_redirect}
+function parse_http_hdr(hdr, domain)
+	local res = {}
+	if hdr then
+		local hdis = http_dissect_reply(hdr)
+		if hdis then
+			res.http_code = hdis.code
+			if hdis.code==302 or hdis.code==307 then
+				local idx_loc = array_field_search(hdis.headers, "header_low", "location")
+				if idx_loc then
+					res.redirect_location = hdis.headers[idx_loc].value
+					res.dpi_redirect = is_dpi_redirect(domain, res.redirect_location)
+				end
+			end
+		end
+	end
+	return res
+end
+function parse_http_hdr_file(hdrfile, domain)
+	local f = io.open(hdrfile,"r")
+	if not f then return {} end
+	local hdr = f:read("*a")
+	f:close()
+	return parse_http_hdr(hdr,domain)
+end
+
+-- start test process for a single target
+-- returns {pid, hdrfile, target} if success
+-- returns {errcode, errmsg} if failed
+function curl_test_start(target)
+	local ip = target.ips[math.random(1,#target.ips)]
+	local opt = {
+		"-o","/dev/null",
+		"-SsA",CHECKER.USER_AGENT,
+		"--max-time",CHECKER.CURL_MAX_TIME,
+		"--connect-to","::["..ip.."]:"..target.port}
+
+	local hdrfile
+	if target.proto=="http" then
+		hdrfile = CURL_HDR_FILE.."-"..math.random(0,0xFFFFFFFF)
+		opt = array_append(opt,{"-D",hdrfile})
+	end
+
+	opt = array_append(opt, target.curl_opt or {}, {target.url})
+
+	if tostring(CHECKER.CURL_CMD)=='1' then
+		print(CHECKER.CURL.." "..make_separator_list(opt,' ','"'))
+	end
+
+	local p = process_execute(CHECKER.CURL, opt, nil, PROCESS_STD_REDIRECT)
+	if p.pid then
+		p.hdrfile = hdrfile -- save hdrfile
+		p.target = target
+	end
+	return p
+end
+-- takes p from curl_test_start
+-- returns {curl_code, stderr, redirect_location, dpi_redirect} if success
+-- returns {errcode, errmsg, stderr} if failed
+function curl_test_wait(p)
+	local pid,r2,r3 = posix_sys_wait.wait(p.pid)
+	if not pid then
+		return {errcode=r3, errmsg = r2}
+	elseif r3==127 then
+		local stderr = p.stderr:read("*a"):gsub("[\r\n]+$", "")
+		return {errcode=r3, errmsg = CHECKER.CURL.." exec error : "..stderr}
+	end
+
+	local res = {}
+	if p.hdrfile then
+		res = parse_http_hdr_file(p.hdrfile, p.target.domain)
+		posix_unistd.unlink(p.hdrfile)
+	end
+	res.stderr = p.stderr:read("*a"):gsub("[\r\n]+$", "") -- trim EOL
+	p.stderr:close()
+	res.curl_code=r3
+	res.available = res.curl_code==0 and not res.dpi_redirect
+	return res
+end
+-- start test and wait it's end
+function curl_test(target)
+	local p = curl_test_start(target)
+	if not p.pid then return p end
+	return curl_test_wait(p)
+end
+
+
+local function do_pktws(arg, stdout, stderr)
+	return process_execute(os.getenv('EXE'), arg, stdout, stderr)
+end
+-- run pktws in any supported os
+local function do_os_pktws(arg, stdout, stderr)
+	local allarg
+
+	if UNAME=="CYGWIN" then
+		allarg = array_append({"--wf-l3=ipv"..WIN_L3PROTO,"--wf-"..WIN_L4PROTO.."-out="..WIN_PORT, "--wf-tcp-empty=1"}, WIN_IP_FILTER)
+	elseif UNAME=="Linux" then
+		allarg = {"--qnum="..CHECKER.QNUM, string.format("--fwmark=0x%08X",CHECKER.DESYNC_MARK),"--uid="..CHECKER.PKTWS_UID}
+	elseif UNAME=="FreeBSD" or UNAME=="OpenBSD" then
+		allarg = {"--port="..CHECKER.IPFW_DIVERT_PORT, "--uid="..CHECKER.PKTWS_UID}
+	else
+		error("unsupported os")
+	end
+
+	allarg = array_append(allarg, LUABASE, {GUARDED}, arg)
+	return do_pktws(allarg, stdout, stderr)
+end
+
+-- run pktws with arg-s
+function pktws_up(arg, stdout, stderr)
+	local p = do_os_pktws(arg,stdout,stderr)
+	if not p.pid then
+		return p
+	end
+	local int_part, frac_part = math.modf(CHECKER.PKTWS_WAIT)
+	posix_time.nanosleep({tv_sec=int_part,tv_nsec=frac_part*1000000000}) -- give it some time to initialize
+
+	local pid,r2,r3 = posix_sys_wait.wait(p.pid, posix_sys_wait.WNOHANG)
+	if not pid then
+		return {errcode=r3, errmsg = r2}
+	elseif pid==0 then
+		-- it's still running
+		return p
+	elseif r3==127 then
+		return {errcode=r3, errmsg = "pktws exec error"}
+	else
+		return {errcode=r3, errmsg = "pktws exited with code "..r3}
+	end
+end
+
+
+-- create nft table for target check
+-- l3proto = 4|6
+-- l4proto = tcp|udp
+local function nft_scheme(l3proto, l4proto, port, ips)
+	local p, ipv, icmp, ipf_s, ipf_d
+
+	if tostring(l3proto)=="6" then
+		ipv="ip6"
+		icmp="icmpv6"
+	else
+		ipv="ip"
+		icmp="icmp"
+	end
+
+	if ips then
+		local iplist = table.concat(ips,',')
+		ipf_s=string.format("%s saddr {%s}",ipv,iplist)
+		ipf_d=string.format("%s daddr {%s}",ipv,iplist)
+	else
+		ipf_s=""
+		ipf_d=""
+	end
+
+	process_execute_wait("nft",{"delete table",ipv,CHECKER.NFT_TABLE}, nil, PROCESS_STD_CLOSE) -- 2>/dev/null
+	local cmd={
+		{"create table",ipv,CHECKER.NFT_TABLE},
+		{"add chain",ipv,CHECKER.NFT_TABLE,"postnat","{ type filter hook postrouting priority 102; }"},
+		{"add rule",ipv,CHECKER.NFT_TABLE,"postnat",l4proto,"dport",port,"mark and",CHECKER.DESYNC_MARK,"== 0",ipf_d,"ct mark set ct mark or",CHECKER.DESYNC_MARK,"queue num",CHECKER.QNUM},
+		{"add chain",ipv,CHECKER.NFT_TABLE,"prenat { type filter hook prerouting priority -102; }"},
+		{"add chain",ipv,CHECKER.NFT_TABLE,"predefrag { type filter hook output priority -402; }"},
+		{"add rule",ipv,CHECKER.NFT_TABLE,"predefrag mark and ",CHECKER.DESYNC_MARK,"!=0 notrack"},
+		{"add rule",ipv,CHECKER.NFT_TABLE,"prenat",icmp,"type time-exceeded ct mark and",CHECKER.DESYNC_MARK,"!= 0 drop"},
+		{"add rule",ipv,CHECKER.NFT_TABLE,"prenat",icmp,"type time-exceeded ct state invalid drop"}
+	}
+	if l4proto=="tcp" then
+		-- needed by autottl
+		cmd=array_append(cmd,{
+			{"add rule",ipv,CHECKER.NFT_TABLE,"prenat tcp sport",port,"tcp flags & (syn | ack) == (syn | ack)",ipf_s,"queue num",CHECKER.QNUM}
+		})
+	end
+
+	for i,arg in ipairs(cmd) do
+		p = process_execute_wait("nft",arg)
+		if not p.pid then
+			process_execute_wait("nft",{"delete table",ipv,CHECKER.NFT_TABLE}, nil, PROCESS_STD_CLOSE) -- 2>/dev/null
+			return false
+		end
+	end
+
+	-- process_execute_wait("nft",{"list table",ipv,CHECKER.NFT_TABLE})
+	return true
+end
+local function nft_scheme_del()
+	process_execute_wait("nft",{"delete table ip",CHECKER.NFT_TABLE}, nil, PROCESS_STD_CLOSE) -- 2>/dev/null
+	process_execute_wait("nft",{"delete table ip6",CHECKER.NFT_TABLE}, nil, PROCESS_STD_CLOSE) -- 2>/dev/null
+end
+
+local function ipfw_scheme_del()
+	process_execute_wait("ipfw",{"-qf","delete",CHECKER.IPFW_RULE_NUM})
+end
+local function ipfw_scheme(l3proto, l4proto, port, ips)
+	local p, iplist
+
+	ipfw_scheme_del()
+
+	if ips then
+		iplist = table.concat(ips,',')
+	else
+		iplist = "any"
+	end
+	p = process_execute_wait("ipfw",{"-qf","add",CHECKER.IPFW_RULE_NUM,"divert",CHECKER.IPFW_DIVERT_PORT,l4proto,"from","me","to",iplist,port,"ipversion",l3proto,"out","not","diverted"})
+	if not p.pid then goto err end
+	if l4proto=="tcp" then
+		p = process_execute_wait("ipfw",{"-qf","add",CHECKER.IPFW_RULE_NUM,"divert",CHECKER.IPFW_DIVERT_PORT,l4proto,"from",iplist,port,"to","me","tcpflags","syn,ack","ipversion",l3proto,"in","not","diverted"})
+		if not p.pid then goto err end
+	end
+
+	repeat return true until false
+::err::
+	ipfw_scheme_del()
+	return false
+end
+
+-- construct kernel mode ip filter for windivert
+local function winws_ip_filter(l3proto, ips)
+	if ips then
+		local filter={}
+		local v = l3proto=="6" and "v6" or ""
+		for i,ip in ipairs(ips) do
+			if #filter>0 then
+				table.insert(filter, "or")
+			end
+			table.insert(filter, string.format("ip%s.DstAddr==%s or ip%s.SrcAddr==%s",v,ip,v,ip))
+		end
+		return table.concat(filter,' ')
+	end
+end
+-- prepare firewall redirection
+local function pktws_prepare(l3proto, l4proto, port, ips)
+	if UNAME=="CYGWIN" then
+		WIN_L3PROTO = l3proto
+		WIN_L4PROTO = l4proto
+		WIN_PORT = port
+		WIN_IP_FILTER = ips and {"--wf-raw-filter="..winws_ip_filter(l3proto,ips)} or {}
+	elseif UNAME=="Linux" then
+		return nft_scheme(l3proto, l4proto, port, ips)
+	elseif UNAME=="FreeBSD" then
+		return ipfw_scheme(l3proto, l4proto, port, ips)
+	else
+		error("unsupported os")
+	end
+	return true
+end
+-- clear firewall redirection
+local function pktws_unprepare()
+	if UNAME=="Linux" then
+		return nft_scheme_del()
+	elseif UNAME=="FreeBSD" then
+		return ipfw_scheme_del()
+	end
+end
+
+
+local function curl_test_print_result(res)
+	if not res then
+		print("ERROR")
+	elseif res.errcode then
+		print("ERROR : "..res.errcode.." : "..res.errmsg)
+	else
+		if res.available then
+			print("!!!!! AVAILABLE !!!!!"..(res.stderr~="" and ("\n"..res.stderr) or ""))
+		elseif res.dpi_redirect then
+			print("UNAVAILABLE : suspicious redirection "..res.http_code.." to : "..res.redirect_location)
+		else
+			print("UNAVAILABLE : "..(res.stderr or ("curl code "..res.curl_code)))
+		end
+	end
+end
+
+function curl_target_banner(target)
+	local banner = table.concat({"curl_test","ipv"..target.l3proto,target.l4proto,target.url}," ")
+	if target.curl_opt and #target.curl_opt>0 then
+		banner=banner.." ("..table.concat(target.curl_opt," ")..")"
+	end
+	return banner
+end
+function strategy_banner(strategy)
+	if not strategy or #strategy==0 then
+		return "without bypass"
+	end
+	local d
+	for i,arg in ipairs(strategy) do
+		-- need to escape in shell ?
+		if arg:find("[%s%c\"'`\\$&|;<>()%[%]{}*?~#]") then
+			if not d then
+				-- copy only if need to modify
+				d=deepcopy(strategy)
+			end
+			d[i]='"'..arg..'"'
+		end
+	end
+	return table.concat(d or strategy,' ')
+end
+-- single strategy test
+-- strategy is the array of pktws non-system argument arrays (only actions: no --qnum, --uid, --wf-tcp-out, ...)
+-- working is the array for strategies that worked. can be nil if not needed
+-- returns bool : true = working, false = not working
+function strategy_curl_single_tester(target, working, strategy)
+	print("- "..curl_target_banner(target).." : "..strategy_banner(strategy))
+
+	local available=true
+	local res
+
+	local pktws = pktws_up(strategy, PROCESS_STD_CLOSE)
+	if not pktws.pid then
+		print("pktws error : "..pktws.errcode.." : "..pktws.errmsg)
+		return false
+	end
+	if CHECKER.PARALLEL==1 and CHECKER.REPEATS>1 then
+		local p={}
+		-- launch all curl instances without wait
+		for n=1,CHECKER.REPEATS do
+			p[n]=curl_test_start(target)
+		end
+		-- process results
+		for n=1,CHECKER.REPEATS do
+			io.stdout:write("[attempt ",n,"] ")
+			if p[n].pid then
+				res = curl_test_wait(p[n])
+				curl_test_print_result(res)
+				available = available and res and res.available
+			else
+				curl_test_print_result(p[n])
+				available = false
+			end
+		end
+	else
+		for n=1,CHECKER.REPEATS do
+			if CHECKER.REPEATS>1 then
+				io.stdout:write("[attempt ",n,"] ")
+			end
+			res = curl_test(target)
+			curl_test_print_result(res)
+			available = available and res and res.available
+			if not available and CHECKER.SCANLEVEL=="quick" then
+				break
+			end
+		end
+	end
+	process_kill_wait(pktws.pid, posix_signal.SIGKILL) -- kill as fast as possible
+	if CHECKER.REPEATS>1 then
+		print(available and "!!!!! AVAILABLE !!!!!" or "UNAVAILABLE")
+	end
+
+	if available and working then
+		table.insert(working, strategy or {})
+	end
+	return available
+end
+
+-- simple linear strategy list tester (same as custom in blockcheck2)
+-- takes strategy array
+function strategy_curl_list_tester(target, working, strategies)
+	for i,strategy in ipairs(strategies) do
+		strategy_curl_single_tester(target, working, strategy)
+	end
+end
+
+-- tester - strategy test function. see strategy_curl_list_tester fir example
+-- any number of parameters (...) is passed to the tester
+-- returns working strategy table
+local function strategy_curl_tester_unprotected(target, tester, ...)
+	local curl_target, errcode, errmsg
+	local all_working={}
+	for i,url in ipairs(target.urls) do
+		for j,l3proto in ipairs(target.l3proto) do
+			curl_target,errcode,errmsg = curl_prepare_target(l3proto,target.l4proto,url,target.curl_opt)
+			if curl_target then
+				table.insert(all_working,{url=url, domain=curl_target.domain, curl_opt=target.curl_opt, l3proto=l3proto, l4proto=target.l4proto, working={}})
+				local working = all_working[#all_working].working
+
+				-- test without strategy
+				if strategy_curl_single_tester(curl_target,working) and CHECKER.SCANLEVEL~="force" then
+					goto next_url
+				end
+
+				if not pktws_prepare(l3proto,target.l4proto,curl_target.port,curl_target.ips) then
+					print("could not prepare firewall redirection for ipv"..l3proto.." "..target.l4proto.." "..url)
+					goto next_url
+				end
+
+				-- tester can implement any check logic
+				tester(curl_target,working,...)
+
+				pktws_unprepare()
+			else
+				print("could not prepare test for '"..url.."' : "..errcode.." : "..errmsg)
+			end
+::next_url::
+			print()
+		end
+	end
+	return all_working
+end
+
+local function cleanup_temp_files()
+	local files = posix_glob.glob(CURL_HDR_FILE.."-*", 0)
+	if files then
+		for i,f in ipairs(files) do
+			posix_unistd.unlink(f)
+		end
+	end
+end
+-- delete firewall rules, temp files and kill child processes
+local function cleanup()
+	kill_all_children(posix_signal.SIGTERM)
+	posix_unistd.unlink(CURL_HDR_FILE)
+	pktws_unprepare()
+	wait_all_children()
+	cleanup_temp_files()
+end
+-- MUST RUN ANY CHECK FUNCTION THROUGH THIS OR WILL HAVE UNDELETED FW RULES AND TEMP FILES !
+-- signal handlers in C code raise lua error. this function catch them and do cleanup
+local function luacheck(func,...)
+	local function handle_result(bres, ...)
+		if not bres then
+			local errmsg = ...
+			cleanup()
+			error(errmsg) -- throw error again and invoke pktws standard lua error kill
+		end
+		return ...
+	end
+	return handle_result(pcall(func,...))
+end
+
+-- this ensures nothing is left uncleared if something goes wrong
+function strategy_curl_tester(...)
+	return luacheck(strategy_curl_tester_unprotected,...)
+end
+
+
+-- sort and print curl test results
+function strategy_curl_report_result(working)
+	if not working then return end
+
+
+	-- sort by domain, url, ip version, l4 protocol
+	table.sort(working,
+		function(a,b)
+			return a.domain<b.domain or a.domain==b.domain and
+			 (a.url<b.url or a.url==b.url and
+			  (a.l3proto<b.l3proto or a.l3proto==b.l3proto and a.l4proto<b.l4proto))
+		end
+	)
+	for i,target in ipairs(working) do
+		print("- "..curl_target_banner(target))
+		if #target.working==0 then
+			print(" nothing worked")
+		else
+			for j,strategy in ipairs(target.working) do
+				print(" "..strategy_banner(strategy))
+			end
+		end
+		print()
+	end
+end
+
+-- check linear strategy list produced by stratos_list_factory
+-- target and protocol filters are produced by vars_vactory
+function luacheck_list(stratos_list_factory, vars_factory)
+	local v = vars_factory()
+	local stratos = stratos_list_factory()
+
+	-- can depend on curl version. curl linked with old mbedTLS does not support --tls-max
+	local TLS12_MOD={"--tlsv1.2","--tls-max","1.2"}
+	local TLS13_MOD={"--tlsv1.3","--tls-max","1.3"}
+
+	local target_http_urls={}
+	local target_https_urls={}
+	for i,dom in ipairs(v.DOMAINS) do
+		table.insert(target_http_urls,"http://"..dom)
+		table.insert(target_https_urls,"https://"..dom)
+	end
+
+	local targets = {}
+	if v.ENABLE_HTTP==1 then
+		table.insert(targets,
+		 {l3proto=v.ipvs,l4proto="tcp",urls=target_http_urls,
+		  stratos=stratos.http})
+	end
+	if v.ENABLE_HTTPS_TLS12==1 then
+		table.insert(targets,
+		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
+		  curl_opt = array_append(TLS12_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  stratos=stratos.https_12})
+	end
+	if v.ENABLE_HTTPS_TLS13==1 then
+		table.insert(targets,
+		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
+		  curl_opt = array_append(TLS13_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  stratos=stratos.https_13})
+	end
+	if v.ENABLE_HTTP3==1 then
+		table.insert(targets,
+		 {l3proto=v.ipvs,l4proto="udp",urls=target_https_urls,
+		  curl_opt = array_append({"--http3-only"}, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  stratos=stratos.http3})
+	end
+
+	print()
+
+	local all_working={}
+	for i,target in ipairs(targets) do
+		all_working = array_append(all_working, strategy_curl_tester(target, strategy_curl_list_tester, target.stratos))
+	end
+	print("\n* SUMMARY\n")
+	strategy_curl_report_result(all_working)
+end
+
+local function ipvs_tokenize(s)
+	local IPVS = s or "46"
+	local ipvs={}
+	if IPVS:find("4", 1, true) then table.insert(ipvs,"4") end
+	if IPVS:find("6", 1, true) then table.insert(ipvs,"6") end
+	return ipvs
+end
+
+-- blockcheck-compatible per-test var constructor
+-- which domains and protocols to test
+function blockcheck_vars()
+	local v={}
+	local DOMAINS_S = os.getenv("DOMAINS")
+	v.DOMAINS = DOMAINS_S and tokenize(DOMAINS_S) or {"rutracker.org"}
+	v.ENABLE_HTTP = tonumber(os.getenv("ENABLE_HTTP")) or 1
+	v.ENABLE_HTTPS_TLS12 = tonumber(os.getenv("ENABLE_HTTPS_TLS12")) or 1
+	v.ENABLE_HTTPS_TLS13 = tonumber(os.getenv("ENABLE_HTTPS_TLS13")) or 1
+	v.ENABLE_HTTP3 = tonumber(os.getenv("ENABLE_HTTP3")) or 1
+	v.CURL_HTTPS_GET = tonumber(os.getenv("CURL_HTTPS_GET")) or 0
+	v.ipvs = ipvs_tokenize(os.getenv("IPVS"))
+	return v
+end
+
+-- strategy definition can be in separate lua file (like config)
+-- each strategy element is pktws non-system arg (only actions: no --qnum, --uid, --wf-tcp-out, ...)
+-- space separation will not work : {"--payload=http_req --lua-desync=http_hostcase"} IS WRONG !
+function stratos_example()
+	return
+	{
+	 http={
+	  {"--payload=http_req","--lua-desync=http_hostcase"},
+	  {"--payload=http_req","--lua-desync=http_methodeol"},
+	  {"--payload=http_req","--lua-desync=fake:blob=fake_default_http:tcp_ts=-1000"}
+	 },
+	 https_12={
+	  {"--payload=tls_client_hello","--lua-desync=fake:blob=fake_default_tls:tcp_ts=-1000"},
+	  {"--payload=tls_client_hello","--lua-desync=fake:blob=0x00000000:tcp_md5:repeats=1",
+	   "--lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid:repeats=1","--lua-desync=multisplit:pos=2"}
+	 },
+	 https_13={
+	  {"--payload=tls_client_hello","--lua-desync=fake:blob=fake_default_tls:tcp_ts=-1000"},
+	  {"--payload=tls_client_hello","--lua-desync=tcpseg:pos=0,-1:seqovl=1","--lua-desync=drop"},
+	  {"--payload=tls_client_hello",
+	   "--lua-desync=luaexec:code=desync.pat=tls_mod(fake_default_tls, 'rnd,rndsni,dupsid,padencap',desync.reasm_data)",
+	   "--lua-desync=tcpseg:pos=0,-1:seqovl=#pat:seqovl_pattern=pat","--lua-desync=drop"}
+	 },
+	 http3={
+	  {"--payload=quic_initial","--lua-desync=fake:blob=fake_default_quic:repeats=11"},
+	  {"--payload=quic_initial","--lua-desync=send:ipfrag","--lua-desync=drop"}
+	 }
+	}
+end
+
+function luacheck_example()
+	luacheck_list(stratos_example, blockcheck_vars)
+end
+
+
+-- INTERACTIVE PART
+
+local noise = require "linenoise"
+local bvars
+
+local function blockcheck_vars_saved()
+	return bvars
+end
+-- ask something from terminal and throw error if they ctrl+C
+function linenoise(...)
+	local s = noise.linenoise(...)
+	if not s then
+		error("CANCELLED")
+	end
+	return s
+end
+-- def takes 0 or 1. function returns 0 or 1
+function ask_yes_no(prompt, def)
+	local input
+
+	repeat
+		input = linenoise(string.format("%s (default : %s) (Y/N) ? ", prompt, def==1 and 'Y' or 'N')):lower()
+	until input=="" or input=="y" or input=='n'
+
+	if input=="" then return def
+	elseif input=='y' then return 1
+	else return 0
+	end
+end
+-- ask standard blockcheck vars
+function luacheck_interactive_vars(bvars)
+	local input
+
+	print("specify domain(s) to test. multiple domains are space separated. URIs are supported (rutracker.org/forum/index.php)")
+	input = linenoise(string.format("domain(s) (default: %s) : ",table.concat(bvars.DOMAINS,' ')))
+	if input~="" then bvars.DOMAINS = tokenize(input) end
+
+	repeat
+		input = linenoise("ip protocol version(s) - 4, 6 or 46 for both (default: "..table.concat(bvars.ipvs)..") : ")
+	until input=="" or input=='4' or input=='6' or input=='46'
+	if input~="" then bvars.ipvs = ipvs_tokenize(input) end
+
+	bvars.ENABLE_HTTP = ask_yes_no("check http",bvars.ENABLE_HTTP)
+	bvars.ENABLE_HTTPS_TLS12 = ask_yes_no("check https tls 1.2",bvars.ENABLE_HTTPS_TLS12)
+	bvars.ENABLE_HTTPS_TLS13 = ask_yes_no("check https tls 1.3",bvars.ENABLE_HTTPS_TLS13)
+	bvars.ENABLE_HTTP3 = ask_yes_no("check http3 QUIC",bvars.ENABLE_HTTP3)
+
+	print("sometimes ISPs use multiple DPIs or load balancing. bypass strategies may work unstable.")
+	repeat
+		input = linenoise("how many times to repeat each test (default: "..CHECKER.REPEATS..") : ")
+	until input=="" or tonumber(input)
+	if input~="" then CHECKER.REPEATS=tonumber(input) end
+
+	CHECKER.PARALLEL = ask_yes_no("parallel attempts", CHECKER.PARALLEL)
+end
+
+function luacheck_example_interactive()
+	print()
+	bvars = blockcheck_vars() -- populate default vars from env
+	luacheck_interactive_vars(bvars) -- ask to redefine default vars
+	luacheck_list(stratos_example, blockcheck_vars_saved)
+end
