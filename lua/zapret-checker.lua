@@ -821,7 +821,7 @@ local function cleanup_temp_files()
 end
 -- delete firewall rules, temp files and kill child processes
 local function cleanup()
-	kill_all_children(posix_signal.SIGTERM)
+	kill_all_children(posix_signal.SIGKILL)
 	posix_unistd.unlink(CURL_HDR_FILE)
 	pktws_unprepare()
 	wait_all_children()
