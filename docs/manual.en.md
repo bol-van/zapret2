@@ -125,6 +125,7 @@
     - [logical_xor](#logical_xor)
     - [array_search](#array_search)
     - [array_append](#array_append)
+    - [table_append](#table_append)
     - [sysname](#sysname)
   - [String operations](#string-operations)
     - [in_list](#in_list)
@@ -2790,6 +2791,15 @@ function array_append(...)
 ```
 
 Appends elements from all table arguments. All tables must have numeric indices.
+
+### table_append
+
+```
+function table_append(...)
+```
+
+Combines elements from all tables into a single table and returns it. The indices can be anything.
+Duplicate indices overwrite previous values.
 
 ### sysname
 

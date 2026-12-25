@@ -396,4 +396,4 @@ v0.9.4.3
 * nfqws2: applist filter
 * nfqws2: EXE env variable
 * nfqws2: allow TLS reasm with extra 0-RTT data
-* zapret-lib: sysname, array_append, tokenize
+* zapret-lib: sysname, array_append, table_append, tokenize

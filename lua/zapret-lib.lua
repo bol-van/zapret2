@@ -371,6 +371,17 @@ function array_append(...)
 	end
 	return all
 end
+-- create and return new table with elements from any number of tables
+function table_append(...)
+	local args = {...} -- собираем все аргументы в таблицу
+	local all = {}
+	for a, v in ipairs(args) do
+		for k, vv in pairs(v) do
+			all[k] = vv
+		end
+	end
+	return all
+end
 -- convert array a to packed string using 'packer' function. only numeric indexes starting from 1, order preserved
 function barray(a, packer)
 	if a then
