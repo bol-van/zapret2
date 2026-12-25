@@ -726,6 +726,12 @@ end
 -- any number of parameters (...) is passed to the tester
 -- returns working strategy table
 local function strategy_curl_tester_unprotected(target, tester, ...)
+	local function copy_per_test_settings(to,from)
+		-- copy per-test settings
+		to.repeats = from.repeats or 1
+		to.parallel = from.parallel or 0
+		to.scanlevel = from.scanlevel or "standard"
+	end
 	local curl_target, errcode, errmsg
 	local all_working={}
 	for i,url in ipairs(target.urls) do
@@ -735,10 +741,7 @@ local function strategy_curl_tester_unprotected(target, tester, ...)
 				table.insert(all_working,{url=url, domain=curl_target.domain, curl_opt=target.curl_opt, l3proto=l3proto, l4proto=target.l4proto, working={}})
 				local working = all_working[#all_working].working
 
-				-- copy per-test settings
-				curl_target.repeats = target.repeats
-				curl_target.parallel = target.parallel
-				curl_target.scanlevel = target.scanlevel
+				copy_per_test_settings(curl_target, target)
 
 				-- test without strategy
 				if strategy_curl_single_tester(curl_target,working) and target.scanlevel~="force" then
