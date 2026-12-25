@@ -2836,8 +2836,9 @@ Returns two values: the starting position of the current line and the starting p
 function tokenize(s, match)
 ```
 
-Splits the string `s` based on the regular expression `match` and returns a table.
+Splits the string `s` based on the `match` pattern and returns a table.
 If `match` is not specified, the value `%S+` is used. It means split by words separated by spaces or tabs.
+Pattern structure is defined by `string.match` Lua function.
 
 ## Raw string handling
 
