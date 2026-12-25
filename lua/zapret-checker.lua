@@ -42,12 +42,7 @@ CHECKER = {
 	CURL=os.getenv("CURL") or "curl",
 	-- in sec
 	CURL_MAX_TIME=os.getenv("CURL_MAX_TIME") or "1.5",
-	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {},
-
-	REPEATS=tonumber(os.getenv("REPEATS")) or 1,
-	PARALLEL=tonumber(os.getenv("PARALLEL")) or 0,
-	-- quick, standard, force
-	SCANLEVEL=os.getenv("SCANLEVEL")
+	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {}
 }
 
 local posix_sys_wait = require "posix.sys.wait"
@@ -677,14 +672,14 @@ function strategy_curl_single_tester(target, working, strategy)
 		print("pktws error : "..pktws.errcode.." : "..pktws.errmsg)
 		return false
 	end
-	if CHECKER.PARALLEL==1 and CHECKER.REPEATS>1 then
+	if target.parallel==1 and target.repeats>1 then
 		local p={}
 		-- launch all curl instances without wait
-		for n=1,CHECKER.REPEATS do
+		for n=1,target.repeats do
 			p[n]=curl_test_start(target)
 		end
 		-- process results
-		for n=1,CHECKER.REPEATS do
+		for n=1,target.repeats do
 			io.stdout:write("[attempt ",n,"] ")
 			if p[n].pid then
 				res = curl_test_wait(p[n])
@@ -696,20 +691,20 @@ function strategy_curl_single_tester(target, working, strategy)
 			end
 		end
 	else
-		for n=1,CHECKER.REPEATS do
-			if CHECKER.REPEATS>1 then
+		for n=1,target.repeats do
+			if target.repeats>1 then
 				io.stdout:write("[attempt ",n,"] ")
 			end
 			res = curl_test(target)
 			curl_test_print_result(res)
 			available = available and res and res.available
-			if not available and CHECKER.SCANLEVEL=="quick" then
+			if not available and target.scanlevel=="quick" then
 				break
 			end
 		end
 	end
 	process_kill_wait(pktws.pid, posix_signal.SIGKILL) -- kill as fast as possible
-	if CHECKER.REPEATS>1 then
+	if target.repeats>1 then
 		print(available and "!!!!! AVAILABLE !!!!!" or "UNAVAILABLE")
 	end
 
@@ -740,8 +735,13 @@ local function strategy_curl_tester_unprotected(target, tester, ...)
 				table.insert(all_working,{url=url, domain=curl_target.domain, curl_opt=target.curl_opt, l3proto=l3proto, l4proto=target.l4proto, working={}})
 				local working = all_working[#all_working].working
 
+				-- copy per-test settings
+				curl_target.repeats = target.repeats
+				curl_target.parallel = target.parallel
+				curl_target.scanlevel = target.scanlevel
+
 				-- test without strategy
-				if strategy_curl_single_tester(curl_target,working) and CHECKER.SCANLEVEL~="force" then
+				if strategy_curl_single_tester(curl_target,working) and target.scanlevel~="force" then
 					goto next_url
 				end
 
@@ -847,24 +847,28 @@ function luacheck_list(stratos_list_factory, vars_factory)
 	if v.ENABLE_HTTP==1 then
 		table.insert(targets,
 		 {l3proto=v.ipvs,l4proto="tcp",urls=target_http_urls,
+		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
 		  stratos=stratos.http})
 	end
 	if v.ENABLE_HTTPS_TLS12==1 then
 		table.insert(targets,
 		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
 		  curl_opt = array_append(TLS12_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
 		  stratos=stratos.https_12})
 	end
 	if v.ENABLE_HTTPS_TLS13==1 then
 		table.insert(targets,
 		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
 		  curl_opt = array_append(TLS13_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
 		  stratos=stratos.https_13})
 	end
 	if v.ENABLE_HTTP3==1 then
 		table.insert(targets,
 		 {l3proto=v.ipvs,l4proto="udp",urls=target_https_urls,
 		  curl_opt = array_append({"--http3-only"}, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
 		  stratos=stratos.http3})
 	end
 
@@ -898,6 +902,10 @@ function blockcheck_vars()
 	v.ENABLE_HTTP3 = tonumber(os.getenv("ENABLE_HTTP3")) or 1
 	v.CURL_HTTPS_GET = tonumber(os.getenv("CURL_HTTPS_GET")) or 0
 	v.ipvs = ipvs_tokenize(os.getenv("IPVS"))
+	v.REPEATS=tonumber(os.getenv("REPEATS")) or 1
+	v.PARALLEL=tonumber(os.getenv("PARALLEL")) or 0
+	-- quick, standard, force
+	v.SCANLEVEL=os.getenv("SCANLEVEL") or "standard"
 	return v
 end
 
@@ -939,11 +947,7 @@ end
 -- INTERACTIVE PART
 
 local noise = require "linenoise"
-local bvars
 
-local function blockcheck_vars_saved()
-	return bvars
-end
 -- ask something from terminal and throw error if they ctrl+C
 function linenoise(...)
 	local s = noise.linenoise(...)
@@ -966,7 +970,8 @@ function ask_yes_no(prompt, def)
 	end
 end
 -- ask standard blockcheck vars
-function luacheck_interactive_vars(bvars)
+function blockcheck_vars_interactive(bvars)
+	local bvars = blockcheck_vars() -- load default from env
 	local input
 
 	print("specify domain(s) to test. multiple domains are space separated. URIs are supported (rutracker.org/forum/index.php)")
@@ -985,16 +990,16 @@ function luacheck_interactive_vars(bvars)
 
 	print("sometimes ISPs use multiple DPIs or load balancing. bypass strategies may work unstable.")
 	repeat
-		input = linenoise("how many times to repeat each test (default: "..CHECKER.REPEATS..") : ")
+		input = linenoise("how many times to repeat each test (default: "..bvars.REPEATS..") : ")
 	until input=="" or tonumber(input)
-	if input~="" then CHECKER.REPEATS=tonumber(input) end
+	if input~="" then bvars.REPEATS=tonumber(input) end
 
-	CHECKER.PARALLEL = ask_yes_no("parallel attempts", CHECKER.PARALLEL)
+	bvars.PARALLEL = ask_yes_no("parallel attempts", bvars.PARALLEL)
+
+	return bvars
 end
 
 function luacheck_example_interactive()
 	print()
-	bvars = blockcheck_vars() -- populate default vars from env
-	luacheck_interactive_vars(bvars) -- ask to redefine default vars
-	luacheck_list(stratos_example, blockcheck_vars_saved)
+	luacheck_list(stratos_example, blockcheck_vars_interactive)
 end
