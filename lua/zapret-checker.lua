@@ -49,6 +49,7 @@ local posix_sys_wait = require "posix.sys.wait"
 local posix_sys_stat = require "posix.sys.stat"
 local posix_unistd = require "posix.unistd"
 local posix_stdio = require "posix.stdio"
+local posix_stdlib = require "posix.stdlib"
 local posix_libgen = require "posix.libgen"
 local posix_time = require "posix.time"
 local posix_signal = require "posix.signal"
@@ -56,7 +57,10 @@ local posix_glob = require "posix.glob"
 
 -- lua exit guard timer. if something goes wrong it fill not let pktws run in the background indefinitely
 local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
-local UNAME, ZAPRET_BASE, MDIG, LUABASE
+local ZAPRET_BASE = os.getenv("ZAPRET_BASE")
+local MDIG = os.getenv("MDIG")
+local LUADIR = os.getenv("LUADIR")
+local UNAME, LUABASE
 local WIN_L3PROTO, WIN_L4PROTO, WIN_PORT, WIN_IP_FILTER
 local MDIG_CACHE={}
 local CURL_HDR_FILE="/tmp/luacheck-hdr-"..getpid()
@@ -65,16 +69,48 @@ local PROCESS_GROUP_ID
 -- fill constants once
 local function prepare()
 	UNAME=sysname()
-	local exedir = os.getenv('EXEDIR')
-	ZAPRET_BASE=posix_libgen.dirname(exedir)
-	MDIG=exedir.."/mdig"
-	if not posix_sys_stat.stat(MDIG) then
-		MDIG=ZAPRET_BASE..'/mdig/mdig'
-		if not posix_sys_stat.stat(MDIG) then
-			error("mdig not found")
+
+	if ZAPRET_BASE then
+		ZAPRET_BASE=posix_stdlib.realpath(ZAPRET_BASE)
+		if not ZAPRET_BASE then
+			error("ZAPRET_BASE not found")
+		end
+		if not LUADIR then LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua") end
+		if not MDIG then MDIG=posix_stdlib.realpath(ZAPRET_BASE.."/mdig/mdig") end
+	else
+		-- guess where MDIG and LUADIR are
+		-- EXE and EXEDIR point to the real binary path, not to the link it was launched from
+		-- EXEDIR it can be /opt/zapret2/binaries/arch (if linked from /opt/zapret2/nfq2) or /opt/zapret2/nfq2 (if not linked)
+		local exedir = os.getenv('EXEDIR')
+		local mdig=posix_stdlib.realpath(exedir.."/mdig")
+		if mdig then
+			-- mdig in the same directory as we are
+			ZAPRET_BASE=posix_stdlib.realpath(exedir.."/../..")
+		else
+			mdig=posix_stdlib.realpath(exedir.."/../mdig/mdig")
+			if mdig then
+				ZAPRET_BASE=posix_stdlib.realpath(exedir.."/..")
+			end
+		end
+		if not MDIG then MDIG=mdig end
+		if MDIG then MDIG=posix_stdlib.realpath(MDIG) end
+		if LUADIR then
+			LUADIR=posix_stdlib.realpath(LUADIR)
+		else
+			if not ZAPRET_BASE then
+				error("LUADIR not found")
+			end
+			LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua")
 		end
 	end
-	LUABASE={'--lua-init=@'..ZAPRET_BASE..'/lua/zapret-lib.lua', '--lua-init=@'..ZAPRET_BASE..'/lua/zapret-antidpi.lua'}
+	if not MDIG then
+		error("mdig not found")
+	end
+	if not LUADIR then
+		error("LUADIR not found")
+	end
+
+	LUABASE={'--lua-init=@'..LUADIR..'/zapret-lib.lua', '--lua-init=@'..LUADIR..'/zapret-antidpi.lua'}
 end
 
 prepare()
