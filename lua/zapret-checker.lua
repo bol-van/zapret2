@@ -57,10 +57,9 @@ local posix_glob = require "posix.glob"
 
 -- lua exit guard timer. if something goes wrong it fill not let pktws run in the background indefinitely
 local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
-local ZAPRET_BASE = os.getenv("ZAPRET_BASE")
 local MDIG = os.getenv("MDIG")
 local LUADIR = os.getenv("LUADIR")
-local UNAME, LUABASE
+local UNAME, ARCH, LUABASE
 local WIN_L3PROTO, WIN_L4PROTO, WIN_PORT, WIN_IP_FILTER
 local MDIG_CACHE={}
 local CURL_HDR_FILE="/tmp/luacheck-hdr-"..getpid()
@@ -69,14 +68,16 @@ local PROCESS_GROUP_ID
 -- fill constants once
 local function prepare()
 	UNAME=sysname()
+	ARCH=uname().machine
 
-	if ZAPRET_BASE then
-		ZAPRET_BASE=posix_stdlib.realpath(ZAPRET_BASE)
-		if not ZAPRET_BASE then
+	local zapret_base = os.getenv("ZAPRET_BASE")
+	if zapret_base then
+		zapret_base=posix_stdlib.realpath(zapret_base)
+		if not zapret_base then
 			error("ZAPRET_BASE not found")
 		end
-		LUADIR=posix_stdlib.realpath(LUADIR or (ZAPRET_BASE.."/lua"))
-		MDIG=posix_stdlib.realpath(MDIG or (ZAPRET_BASE.."/mdig/mdig"))
+		LUADIR=posix_stdlib.realpath(LUADIR or (zapret_base.."/lua"))
+		MDIG=posix_stdlib.realpath(MDIG or (zapret_base.."/mdig/mdig"))
 	else
 		-- guess where MDIG and LUADIR are
 		-- EXE and EXEDIR point to the real binary path, not to the link it was launched from
@@ -85,20 +86,22 @@ local function prepare()
 		local mdig=posix_stdlib.realpath(exedir.."/mdig")
 		if mdig then
 			-- mdig in the same directory as we are
-			ZAPRET_BASE=posix_stdlib.realpath(exedir.."/../..")
+			zapret_base=posix_stdlib.realpath(exedir.."/../..")
 		else
 			mdig=posix_stdlib.realpath(exedir.."/../mdig/mdig")
 			if mdig then
-				ZAPRET_BASE=posix_stdlib.realpath(exedir.."/..")
+				zapret_base=posix_stdlib.realpath(exedir.."/..")
 			end
 		end
+		if zapret_base=='/' then zapret_base=nil end -- something wrong, detection failed
 		if not MDIG then MDIG=mdig end
 		if MDIG then MDIG=posix_stdlib.realpath(MDIG) end
 		if LUADIR then
 			LUADIR=posix_stdlib.realpath(LUADIR)
 		else
-			if ZAPRET_BASE then
-				LUADIR=posix_stdlib.realpath(ZAPRET_BASE.."/lua")
+			LUADIR=posix_stdlib.realpath(exedir.."/lua")
+			if not LUADIR and zapret_base then
+				LUADIR=posix_stdlib.realpath(zapret_base.."/lua")
 			end
 		end
 	end
