@@ -441,10 +441,13 @@ end
 function curl_test_start(target)
 	local ip = target.ips[math.random(1,#target.ips)]
 	local opt = {
-		"-o","/dev/null",
 		"-SsA",CHECKER.USER_AGENT,
 		"--max-time",CHECKER.CURL_MAX_TIME,
 		"--connect-to","::["..ip.."]:"..target.port}
+
+	if UNAME~="CYGWIN" then
+		array_append(opt,{"-o","/dev/null"})
+	end
 
 	local hdrfile
 	if target.proto=="http" then
@@ -458,7 +461,9 @@ function curl_test_start(target)
 		print(CHECKER.CURL.." "..make_separator_list(opt,' ','"'))
 	end
 
-	local p = process_execute(CHECKER.CURL, opt, nil, PROCESS_STD_REDIRECT)
+	-- in CYGWIN we can't know if we launch native windows or cygwin curl
+	-- "-o /dev/null" curl option will not work if it's windows curl
+	local p = process_execute(CHECKER.CURL, opt, io.open("/dev/null","w") or PROCESS_STD_CLOSE, PROCESS_STD_REDIRECT)
 	if p.pid then
 		p.hdrfile = hdrfile -- save hdrfile
 		p.target = target
@@ -482,6 +487,7 @@ function curl_test_wait(p)
 		res = parse_http_hdr_file(p.hdrfile, p.target.domain)
 		posix_unistd.unlink(p.hdrfile)
 	end
+
 	res.stderr = p.stderr:read("*a"):gsub("[\r\n]+$", "") -- trim EOL
 	p.stderr:close()
 	res.curl_code=r3
@@ -712,11 +718,15 @@ function strategy_curl_single_tester(target, working, strategy)
 
 	local available=true
 	local res
+	local pktws
 
-	local pktws = pktws_up(strategy, PROCESS_STD_CLOSE)
-	if not pktws.pid then
-		print("pktws error : "..pktws.errcode.." : "..pktws.errmsg)
-		return false
+	-- do not run pktws for empty stratos
+	if strategy and #strategy>0 then
+		pktws = pktws_up(strategy, PROCESS_STD_CLOSE)
+		if not pktws.pid then
+			print("pktws error : "..pktws.errcode.." : "..pktws.errmsg)
+			return false
+		end
 	end
 	if target.parallel==1 and target.repeats>1 then
 		local p={}
@@ -749,7 +759,9 @@ function strategy_curl_single_tester(target, working, strategy)
 			end
 		end
 	end
-	process_kill_wait(pktws.pid, posix_signal.SIGKILL) -- kill as fast as possible
+	if pktws then
+		process_kill_wait(pktws.pid, posix_signal.SIGKILL) -- kill as fast as possible
+	end
 	if target.repeats>1 then
 		print(available and "!!!!! AVAILABLE !!!!!" or "UNAVAILABLE")
 	end
@@ -876,48 +888,50 @@ function strategy_curl_report_result(working)
 end
 
 -- check linear strategy list produced by stratos_list_factory
--- target and protocol filters are produced by vars_vactory
-function luacheck_list(stratos_list_factory, vars_factory)
-	local v = vars_factory()
-	local stratos = stratos_list_factory()
-
-	-- can depend on curl version. curl linked with old mbedTLS does not support --tls-max
+-- stratos = strategy list , vars = blockcheck compatible options
+function luacheck_list(stratos, vars)
+	-- tester knows nothing about TLS version. it's determined only by curl options.
+	-- options can depend on curl version. curl linked with old mbedTLS does not support --tls-max and will fail
 	local TLS12_MOD={"--tlsv1.2","--tls-max","1.2"}
 	local TLS13_MOD={"--tlsv1.3","--tls-max","1.3"}
 
+	-- check engine requires full URLs, not blockcheck-compatible domain or domain/uri
 	local target_http_urls={}
 	local target_https_urls={}
-	for i,dom in ipairs(v.DOMAINS) do
+	for i,dom in ipairs(vars.DOMAINS) do
 		table.insert(target_http_urls,"http://"..dom)
 		table.insert(target_https_urls,"https://"..dom)
 	end
 
+	-- stratos are not strategy_curl_tester target's part. they are strategy_curl_list specific parameter.
+	-- strategy_curl_tester know nothing about stratos and do not use.
+	-- we put them to the targets table just because it's convinient - stratos depend on test target
 	local targets = {}
-	if v.ENABLE_HTTP==1 then
+	if vars.ENABLE_HTTP==1 then
 		table.insert(targets,
-		 {l3proto=v.ipvs,l4proto="tcp",urls=target_http_urls,
-		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
+		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_http_urls,
+		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
 		  stratos=stratos.http})
 	end
-	if v.ENABLE_HTTPS_TLS12==1 then
+	if vars.ENABLE_HTTPS_TLS12==1 then
 		table.insert(targets,
-		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
-		  curl_opt = array_append(TLS12_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
+		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_https_urls,
+		  curl_opt = array_append(TLS12_MOD, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
 		  stratos=stratos.https_12})
 	end
-	if v.ENABLE_HTTPS_TLS13==1 then
+	if vars.ENABLE_HTTPS_TLS13==1 then
 		table.insert(targets,
-		 {l3proto=v.ipvs,l4proto="tcp",urls=target_https_urls,
-		  curl_opt = array_append(TLS13_MOD, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
+		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_https_urls,
+		  curl_opt = array_append(TLS13_MOD, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
 		  stratos=stratos.https_13})
 	end
-	if v.ENABLE_HTTP3==1 then
+	if vars.ENABLE_HTTP3==1 then
 		table.insert(targets,
-		 {l3proto=v.ipvs,l4proto="udp",urls=target_https_urls,
-		  curl_opt = array_append({"--http3-only"}, v.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = v.REPEATS, parallel = v.PARALLEL, scanlevel = v.SCANLEVEL,
+		 {l3proto=vars.ipvs,l4proto="udp",urls=target_https_urls,
+		  curl_opt = array_append({"--http3-only"}, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
+		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
 		  stratos=stratos.http3})
 	end
 
@@ -925,8 +939,12 @@ function luacheck_list(stratos_list_factory, vars_factory)
 
 	local all_working={}
 	for i,target in ipairs(targets) do
+		-- call strategy_curl_tester for all targets. it prepares curl_target for every url and calls tester function "strategy_curl_list_tester"
+		-- target.stratos is specific parameter for strategy_curl_list_tester
+		-- collect and combine working stratos from all targets
 		all_working = array_append(all_working, strategy_curl_tester(target, strategy_curl_list_tester, target.stratos))
 	end
+	-- now report what worked. output is sorted by domain,url,l3proto,p4proto
 	print("\n* SUMMARY\n")
 	strategy_curl_report_result(all_working)
 end
@@ -989,7 +1007,7 @@ function stratos_example()
 end
 
 function luacheck_example()
-	luacheck_list(stratos_example, blockcheck_vars)
+	luacheck_list(stratos_example(), blockcheck_vars())
 end
 
 
@@ -1050,5 +1068,5 @@ end
 
 function luacheck_example_interactive()
 	print()
-	luacheck_list(stratos_example, blockcheck_vars_interactive)
+	luacheck_list(stratos_example(), blockcheck_vars_interactive())
 end
