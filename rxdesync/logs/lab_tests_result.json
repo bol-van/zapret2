@@ -1,0 +1,151 @@
+{
+  "winws2": "C:\\Users\\RaNgeR\\Documents\\Codex\\2026-12-23\\rxdesync-zapret2-lua-rxdesync-zapret2-tls\\work\\winws2-release\\winws2.exe",
+  "timestamp": "2026-12-23T21:18:49",
+  "lab_tests": {
+    "ipv4_TLSv1.2_observe": {
+      "status": "PASS",
+      "verified_bytes": 1048576,
+      "events_count": 37,
+      "sample_events": [
+        "rxdesync flow=5208 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=178",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=183",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=65",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=1227 record_len=65",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=out event=tls_record type=handshake hs=client_key_exchange ver=3.3 len=37",
+        "rxdesync flow=5208 state=CLOSING dir=in event=fin",
+        "rxdesync flow=5208 state=CLOSED dir=out event=closed reason=fin_acknowledged out_pkts=44 in_pkts=43 out_bytes=371 in_bytes=1051932 out_retrans=0 in_retrans=0 scale_out=8 scale_in=8"
+      ],
+      "server_tcp_info": {
+        "mss": 65483,
+        "rtt_us": 3450,
+        "min_rtt_us": 0,
+        "cwnd": 1706731,
+        "snd_wnd": 2160640,
+        "rcv_wnd": 2160599,
+        "bytes_out": 1051901,
+        "bytes_in": 340,
+        "bytes_retransmitted": 0,
+        "dup_acks_in": 0,
+        "timeout_episodes": 0
+      }
+    },
+    "ipv4_TLSv1.3_observe": {
+      "status": "PASS",
+      "verified_bytes": 1048576,
+      "events_count": 37,
+      "sample_events": [
+        "rxdesync flow=5208 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=5208 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=5208 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=2472 record_len=1210",
+        "rxdesync flow=5208 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=5208 state=CLOSING dir=in event=fin",
+        "rxdesync flow=5208 state=CLOSED dir=out event=closed reason=fin_acknowledged out_pkts=45 in_pkts=43 out_bytes=1623 in_bytes=1052990 out_retrans=0 in_retrans=0 scale_out=8 scale_in=8"
+      ],
+      "server_tcp_info": {
+        "mss": 65483,
+        "rtt_us": 2171,
+        "min_rtt_us": 0,
+        "cwnd": 1707796,
+        "snd_wnd": 2160640,
+        "rcv_wnd": 2159340,
+        "bytes_out": 1052966,
+        "bytes_in": 1599,
+        "bytes_retransmitted": 0,
+        "dup_acks_in": 0,
+        "timeout_episodes": 0
+      }
+    },
+    "ipv4_TLSv1.3_window_guard_cutoff": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "events": [
+        "rxdesync flow=1 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=1",
+        "rxdesync flow=1 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=out event=window_guard win=8441->1 scale=8 eff_win=256 applied=2",
+        "rxdesync flow=1 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=zapret_and_parser bytes=256 record_len=1210",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=out event=tls_record type=application_data hs=none ver=3.3 len=22",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=data_transfer bytes=1576",
+        "rxdesync flow=1 state=DATA_TRANSFER dir=out event=cutoff reason=handshake_complete scale_out=8 scale_in=8"
+      ]
+    },
+    "controlled_retransmission": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "winsock_bytes_retransmitted": 2472,
+      "retransmit_events": [
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=retransmit count=1 payload_bytes=2472"
+      ]
+    },
+    "live_rst_gc": {
+      "status": "PASS"
+    },
+    "conntrack_idle_timeout_gc": {
+      "status": "PASS"
+    },
+    "concurrent_8_and_long_lived": {
+      "status": "PASS",
+      "concurrent_verified_bytes": 8388608,
+      "long_lived_seconds": 2.505888,
+      "closed_flows_logged": 9
+    },
+    "ipv6_loopback": {
+      "status": "SKIPPED_OS_BLOCKED",
+      "error": "PermissionError(13, 'Сделана попытка доступа к сокету методом, запрещенным правами доступа', None, 10013, None)"
+    },
+    "dpi_window_model": {
+      "wssize_1_0": {
+        "advertised_win": 1,
+        "window_scale": 0,
+        "effective_window_bytes": 1,
+        "visible_bytes": 1,
+        "visible_hex": "16",
+        "tls_sig_matched": false
+      },
+      "wssize_1_1": {
+        "advertised_win": 1,
+        "window_scale": 1,
+        "effective_window_bytes": 2,
+        "visible_bytes": 2,
+        "visible_hex": "1603",
+        "tls_sig_matched": false
+      },
+      "wssize_1_2": {
+        "advertised_win": 1,
+        "window_scale": 2,
+        "effective_window_bytes": 4,
+        "visible_bytes": 4,
+        "visible_hex": "16030300",
+        "tls_sig_matched": true
+      },
+      "rxdesync_window_guard_scale8": {
+        "advertised_win": 1,
+        "window_scale": 8,
+        "effective_window_bytes": 256,
+        "visible_bytes": 127,
+        "visible_hex": "160303007a0200007603030000000000",
+        "tls_sig_matched": true
+      },
+      "normal_os_scale8": {
+        "advertised_win": 256,
+        "window_scale": 8,
+        "effective_window_bytes": 65536,
+        "visible_bytes": 127,
+        "visible_hex": "160303007a0200007603030000000000",
+        "tls_sig_matched": true
+      }
+    }
+  }
+}

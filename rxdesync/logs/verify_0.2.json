@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0-alpha",
+  "timestamp": "2026-12-23T22:00:41",
+  "verification": {
+    "zwp_fragmented_server_hello": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "handshake_ms": 314.673,
+      "events": [
+        "rxdesync flow=5212 state=SYN_SENT dir=out event=syn window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5212 state=SYN_SENT dir=out event=zwp_syn_win win=65535->2 scale=8 eff_win=2",
+        "rxdesync flow=5212 state=SYN_RECV dir=in event=syn_ack window_scale=8 win=65535 eff_win=16776960",
+        "rxdesync flow=5212 state=ESTABLISHED dir=out event=established scale_out=8 scale_in=8",
+        "rxdesync flow=5212 state=ESTABLISHED dir=out event=zwp_zero_win win=8441->0 scale=8 applied=1",
+        "rxdesync flow=5212 state=ESTABLISHED dir=out event=tls_record type=handshake hs=client_hello ver=3.1 len=1464",
+        "rxdesync flow=5212 state=TLS_CLIENT_HELLO dir=out event=tls_client_hello source=zapret_and_parser bytes=1469",
+        "rxdesync flow=5212 state=TLS_CLIENT_HELLO dir=out event=zwp_zero_win win=8441->0 scale=8 applied=2",
+        "rxdesync flow=5212 state=TLS_CLIENT_HELLO dir=in event=zwp_rx_chunk plen=1 prefix=0x1600 dt_ms=313.4",
+        "rxdesync flow=5212 state=TLS_CLIENT_HELLO dir=in event=tls_record type=handshake hs=server_hello ver=3.3 len=1210 fragmented=1",
+        "rxdesync flow=5212 state=TLS_SERVER_HELLO dir=in event=tls_server_hello source=frag_parser bytes=2471 record_len=1210",
+        "rxdesync flow=5212 state=TLS_SERVER_HELLO dir=out event=tls_record type=change_cipher_spec hs=none ver=3.3 len=1",
+        "rxdesync flow=5212 state=TLS_SERVER_HELLO dir=out event=cutoff reason=zwp_handshake_complete scale_out=8 scale_in=8"
+      ]
+    },
+    "zwp_loss_and_retransmission_recovery": {
+      "status": "PASS",
+      "verified_bytes": 2097152,
+      "winsock_bytes_retransmitted": 2471,
+      "retransmit_events": [
+        "rxdesync flow=1 state=TLS_SERVER_HELLO dir=in event=retransmit count=1 payload_bytes=2471"
+      ]
+    },
+    "zwp_concurrent_8_and_long_lived": {
+      "status": "PASS",
+      "concurrent_verified_bytes": 8388608,
+      "long_lived_seconds": 2.815266,
+      "cutoffs_triggered": 9
+    }
+  }
+}
