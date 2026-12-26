@@ -445,10 +445,6 @@ function curl_test_start(target)
 		"--max-time",CHECKER.CURL_MAX_TIME,
 		"--connect-to","::["..ip.."]:"..target.port}
 
-	if UNAME~="CYGWIN" then
-		array_append(opt,{"-o","/dev/null"})
-	end
-
 	local hdrfile
 	if target.proto=="http" then
 		hdrfile = CURL_HDR_FILE.."-"..math.random(0,0xFFFFFFFF)
