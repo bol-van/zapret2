@@ -38,11 +38,14 @@ CHECKER = {
 	IPFW_DIVERT_PORT=os.getenv("IPFW_DIVERT_PORT") or (50000 + getpid()%14000),
 
 	USER_AGENT=os.getenv("USER_AGENT") or "Mozilla",
-	CURL_CMD=os.getenv("CURL_CMD") or "0",
+	CURL_CMD=os.getenv("CURL_CMD")=="1",
 	CURL=os.getenv("CURL") or "curl",
 	-- in sec
 	CURL_MAX_TIME=os.getenv("CURL_MAX_TIME") or "1.5",
-	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {}
+	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {},
+
+	SIMULATE=os.getenv("SIMULATE")=="1",
+	SIM_SUCCESS_RATE=tonumber(os.getenv("SIM_SUCCESS_RATE")) or 10
 }
 
 local posix_sys_wait = require "posix.sys.wait"
@@ -121,6 +124,7 @@ local ANSI
 local function color_init()
 	ANSI = {
 		RESET="\27[0m",
+		BOLD="\27[1m", UL="\27[4m", BOLD_UL="\27[1;4m",
 		BLACK="\27[0;30m", BLACK_BOLD="\27[1;30m", BLACK_UL="\27[4;30m",
 		RED="\27[0;31m", RED_BOLD="\27[1;31m", RED_UL="\27[4;31m",
 		GREEN="\27[0;32m", GREEN_BOLD="\27[1;32m", GREEN_UL="\27[4;32m",
@@ -138,7 +142,6 @@ local function color_init()
 end
 
 color_init()
-
 
 function process_wait_all()
 	while (posix_sys_wait.wait()) do end
@@ -476,7 +479,7 @@ function curl_test_start(target)
 
 	opt = array_append(opt, target.curl_opt or {}, {target.url})
 
-	if tostring(CHECKER.CURL_CMD)=='1' then
+	if CHECKER.CURL_CMD then
 		print(CHECKER.CURL.." "..make_separator_list(opt,' ','"'))
 	end
 
@@ -735,9 +738,17 @@ end
 function strategy_curl_single_tester(target, working, strategy)
 	print("- "..curl_target_banner(target).." : "..strategy_banner(strategy))
 
-	local available=true
+	local available
+	if CHECKER.SIMULATE then
+		available = math.random(0,99)<CHECKER.SIM_SUCCESS_RATE
+		print(available and ANSI.GREEN.."SIM SUCCESS"..ANSI.RESET or ANSI.RED.."SIM FAILED"..ANSI.RESET)
+		return available
+	end
+
 	local res
 	local pktws
+
+	available=true
 
 	-- do not run pktws for empty stratos
 	if strategy and #strategy>0 then
@@ -943,7 +954,7 @@ function test_and_report_curl_targets(...)
 	print()
 	local working = test_curl_targets(...)
 	-- now report what worked. output is sorted by domain,url,l3proto,p4proto
-	print("\n* SUMMARY\n")
+	print("\n* "..ANSI.BOLD.."SUMMARY"..ANSI.RESET.."\n")
 	strategy_curl_report_result(working)
 end
 
