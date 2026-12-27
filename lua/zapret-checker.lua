@@ -768,18 +768,9 @@ function strategy_curl_single_tester(target, working, strategy)
 	return available
 end
 
--- simple linear strategy list tester (same as custom in blockcheck2)
--- takes strategy array
-function strategy_curl_list_tester(target, working, strategies)
-	for i,strategy in ipairs(strategies) do
-		strategy_curl_single_tester(target, working, strategy)
-	end
-end
-
--- tester - strategy test function. see strategy_curl_list_tester fir example
--- any number of parameters (...) is passed to the tester
+-- tester - strategy test function. see strategy_curl_list_tester for example
 -- returns working strategy table
-local function strategy_curl_tester_unprotected(target, tester, ...)
+local function strategy_curl_tester_unprotected(target, tester)
 	local function copy_per_test_settings(to,from)
 		-- copy per-test settings
 		to.repeats = from.repeats or 1
@@ -808,7 +799,9 @@ local function strategy_curl_tester_unprotected(target, tester, ...)
 				end
 
 				-- tester can implement any check logic
-				tester(curl_target,working,...)
+				if tester then
+					tester(curl_target,working,target.param)
+				end
 
 				pktws_unprepare()
 			else
@@ -883,67 +876,7 @@ function strategy_curl_report_result(working)
 	end
 end
 
--- check linear strategy list produced by stratos_list_factory
--- stratos = strategy list , vars = blockcheck compatible options
-function luacheck_list(stratos, vars)
-	-- tester knows nothing about TLS version. it's determined only by curl options.
-	-- options can depend on curl version. curl linked with old mbedTLS does not support --tls-max and will fail
-	local TLS12_MOD={"--tlsv1.2","--tls-max","1.2"}
-	local TLS13_MOD={"--tlsv1.3","--tls-max","1.3"}
-
-	-- check engine requires full URLs, not blockcheck-compatible domain or domain/uri
-	local target_http_urls={}
-	local target_https_urls={}
-	for i,dom in ipairs(vars.DOMAINS) do
-		table.insert(target_http_urls,"http://"..dom)
-		table.insert(target_https_urls,"https://"..dom)
-	end
-
-	-- stratos are not strategy_curl_tester target's part. they are strategy_curl_list specific parameter.
-	-- strategy_curl_tester know nothing about stratos and do not use.
-	-- we put them to the targets table just because it's convinient - stratos depend on test target
-	local targets = {}
-	if vars.ENABLE_HTTP==1 then
-		table.insert(targets,
-		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_http_urls,
-		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
-		  stratos=stratos.http})
-	end
-	if vars.ENABLE_HTTPS_TLS12==1 then
-		table.insert(targets,
-		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_https_urls,
-		  curl_opt = array_append(TLS12_MOD, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
-		  stratos=stratos.https_12})
-	end
-	if vars.ENABLE_HTTPS_TLS13==1 then
-		table.insert(targets,
-		 {l3proto=vars.ipvs,l4proto="tcp",urls=target_https_urls,
-		  curl_opt = array_append(TLS13_MOD, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
-		  stratos=stratos.https_13})
-	end
-	if vars.ENABLE_HTTP3==1 then
-		table.insert(targets,
-		 {l3proto=vars.ipvs,l4proto="udp",urls=target_https_urls,
-		  curl_opt = array_append({"--http3-only"}, vars.CURL_HTTPS_GET~=1 and {"-I"} or {}),
-		  repeats = vars.REPEATS, parallel = vars.PARALLEL, scanlevel = vars.SCANLEVEL,
-		  stratos=stratos.http3})
-	end
-
-	print()
-
-	local all_working={}
-	for i,target in ipairs(targets) do
-		-- call strategy_curl_tester for all targets. it prepares curl_target for every url and calls tester function "strategy_curl_list_tester"
-		-- target.stratos is specific parameter for strategy_curl_list_tester
-		-- collect and combine working stratos from all targets
-		all_working = array_append(all_working, strategy_curl_tester(target, strategy_curl_list_tester, target.stratos))
-	end
-	-- now report what worked. output is sorted by domain,url,l3proto,p4proto
-	print("\n* SUMMARY\n")
-	strategy_curl_report_result(all_working)
-end
+-- BLOCKCHECK COMMON
 
 local function ipvs_tokenize(s)
 	local IPVS = s or "46"
@@ -970,6 +903,98 @@ function blockcheck_vars()
 	-- quick, standard, force
 	v.SCANLEVEL=os.getenv("SCANLEVEL") or "standard"
 	return v
+end
+
+function test_curl_targets(targets, tester)
+	local all_working={}
+	for i,target in ipairs(targets) do
+		-- call strategy_curl_tester for all targets. it prepares curl_target for every url and calls tester function "strategy_curl_list_tester"
+		-- target.stratos is specific parameter for strategy_curl_list_tester
+		-- collect and combine working stratos from all targets
+		all_working = array_append(all_working, strategy_curl_tester(target, tester))
+	end
+	return all_working
+end
+
+function test_and_report_curl_targets(...)
+	print()
+	local working = test_curl_targets(...)
+	-- now report what worked. output is sorted by domain,url,l3proto,p4proto
+	print("\n* SUMMARY\n")
+	strategy_curl_report_result(working)
+end
+
+function domains_to_url(domains, scheme)
+	local urls={}
+	for i,dom in ipairs(domains) do
+		table.insert(urls,table.concat({scheme,"://",dom}))
+	end
+	return urls
+end
+function blockcheck_urls(domains)
+	return domains_to_url(domains,"http"), domains_to_url(domains,"https")
+end
+
+function make_blockcheck_target(blockcheck_vars, urls, l4proto, curl_opt, param)
+	return
+	 {l3proto=blockcheck_vars.ipvs,
+	  l4proto=l4proto,
+	  urls=urls,
+	  curl_opt=curl_opt,
+	  repeats=blockcheck_vars.REPEATS,
+	  parallel=blockcheck_vars.PARALLEL,
+	  scanlevel=blockcheck_vars.SCANLEVEL,
+	  param=param}
+end
+function https_get_mod(blockcheck_vars)
+	return blockcheck_vars.CURL_HTTPS_GET~=1 and {"-I"} or {}
+end
+
+
+-- tester knows nothing about TLS version. it's determined only by curl options.
+-- options can depend on curl version. curl linked with old mbedTLS does not support --tls-max and will fail
+local TLS12_MOD={"--tlsv1.2","--tls-max","1.2"}
+local TLS13_MOD={"--tlsv1.3","--tls-max","1.3"}
+local HTTP3_MOD={"--http3-only"}
+
+-- BLOCKCHECK CUSTOM
+
+
+-- simple linear strategy list tester (same as custom in blockcheck2)
+-- takes strategy array
+function strategy_curl_list_tester(target, working, strategies)
+	for i,strategy in ipairs(strategies) do
+		strategy_curl_single_tester(target, working, strategy)
+	end
+end
+
+-- check linear strategy list produced by stratos_list_factory
+-- stratos = strategy list , vars = blockcheck compatible options
+function luacheck_blockcheck_list(stratos, vars)
+	-- check engine requires full URLs, not blockcheck-compatible domain or domain/uri
+	local target_http_urls, target_https_urls = blockcheck_urls(vars.DOMAINS)
+
+	-- stratos are not strategy_curl_tester target's part. they are strategy_curl_list specific parameter.
+	-- strategy_curl_tester know nothing about stratos and do not use. it's opaque tester's parameter.
+	local targets = {}
+	if vars.ENABLE_HTTP==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_http_urls, "tcp", nil, stratos.http))
+	end
+	if vars.ENABLE_HTTPS_TLS12==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "tcp", array_append(TLS12_MOD, https_get_mod(vars)), stratos.https_12))
+	end
+	if vars.ENABLE_HTTPS_TLS13==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "tcp", array_append(TLS13_MOD, https_get_mod(vars)), stratos.https_13))
+	end
+	if vars.ENABLE_HTTP3==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "udp", array_append(HTTP3_MOD, https_get_mod(vars)), stratos.http3))
+	end
+
+	test_and_report_curl_targets(targets, strategy_curl_list_tester)
 end
 
 -- strategy definition can be in separate lua file (like config)
@@ -1003,8 +1028,46 @@ function stratos_example()
 end
 
 function luacheck_example()
-	luacheck_list(stratos_example(), blockcheck_vars())
+	luacheck_blockcheck_list(stratos_example(), blockcheck_vars())
 end
+
+
+
+-- BLOCKCHECK STANDARD
+
+function strategy_curl_standard_tester(target, working)
+	-- TODO
+end
+
+
+function luacheck_blockcheck_standard(vars)
+	-- check engine requires full URLs, not blockcheck-compatible domain or domain/uri
+	local target_http_urls, target_https_urls = blockcheck_urls(vars.DOMAINS)
+
+	local targets = {}
+	if vars.ENABLE_HTTP==1 then
+		table.insert(targets, make_blockcheck_target(vars, target_http_urls, "tcp", nil))
+	end
+	if vars.ENABLE_HTTPS_TLS12==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "tcp", array_append(TLS12_MOD, https_get_mod(vars))))
+	end
+	if vars.ENABLE_HTTPS_TLS13==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "tcp", array_append(TLS13_MOD, https_get_mod(vars))))
+	end
+	if vars.ENABLE_HTTP3==1 then
+		table.insert(targets, make_blockcheck_target(
+		  vars, target_https_urls, "udp", array_append(HTTP3_MOD, https_get_mod(vars))))
+	end
+
+	test_and_report_curl_targets(targets, strategy_curl_standard_tester)
+end
+
+function luacheck_standard()
+	luacheck_blockcheck_standard(blockcheck_vars())
+end
+
 
 
 -- INTERACTIVE PART
@@ -1064,5 +1127,10 @@ end
 
 function luacheck_example_interactive()
 	print()
-	luacheck_list(stratos_example(), blockcheck_vars_interactive())
+	luacheck_blockcheck_list(stratos_example(), blockcheck_vars_interactive())
+end
+
+function luacheck_standard_interactive()
+	print()
+	luacheck_blockcheck_standard(blockcheck_vars_interactive())
 end
