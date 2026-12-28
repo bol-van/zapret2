@@ -474,10 +474,10 @@ function curl_test_start(target)
 	local hdrfile
 	if target.proto=="http" then
 		hdrfile = CURL_HDR_FILE.."-"..math.random(0,0xFFFFFFFF)
-		opt = array_append(opt,{"-D",hdrfile})
+		opt = array_append(opt,"-D",hdrfile)
 	end
 
-	opt = array_append(opt, target.curl_opt or {}, {target.url})
+	opt = array_append(opt, target.curl_opt or {}, target.url)
 
 	if CHECKER.CURL_CMD then
 		print(CHECKER.CURL.." "..make_separator_list(opt,' ','"'))
@@ -524,15 +524,19 @@ function curl_test(target)
 end
 
 
-local function do_pktws(arg, stdout, stderr)
-	return process_execute(os.getenv('EXE'), arg, stdout, stderr)
+local function do_pktws(arg)
+	if CHECKER.SIMULATE then
+		return {pid=0}
+	end
+	return process_execute(os.getenv('EXE'), arg, PROCESS_STD_CLOSE)
 end
+
 -- run pktws in any supported os
-local function do_os_pktws(arg, stdout, stderr)
+local function do_os_pktws(arg)
 	local allarg
 
 	if UNAME=="CYGWIN" then
-		allarg = array_append({"--wf-l3=ipv"..WIN_L3PROTO,"--wf-"..WIN_L4PROTO.."-out="..WIN_PORT, "--wf-tcp-empty=1"}, WIN_IP_FILTER)
+		allarg = array_append("--wf-l3=ipv"..WIN_L3PROTO,"--wf-"..WIN_L4PROTO.."-out="..WIN_PORT, "--wf-tcp-empty=1", WIN_IP_FILTER)
 	elseif UNAME=="Linux" then
 		allarg = {"--qnum="..CHECKER.QNUM, string.format("--fwmark=0x%08X",CHECKER.DESYNC_MARK),"--uid="..CHECKER.PKTWS_UID}
 	elseif UNAME=="FreeBSD" or UNAME=="OpenBSD" then
@@ -541,13 +545,13 @@ local function do_os_pktws(arg, stdout, stderr)
 		error(ANSI.RED.."unsupported os"..ANSI.RESET)
 	end
 
-	allarg = array_append(allarg, LUABASE, {GUARDED}, arg)
-	return do_pktws(allarg, stdout, stderr)
+	allarg = array_append(allarg, LUABASE, GUARDED, arg)
+	return do_pktws(allarg)
 end
 
 -- run pktws with arg-s
-function pktws_up(arg, stdout, stderr)
-	local p = do_os_pktws(arg,stdout,stderr)
+function pktws_up(arg)
+	local p = do_os_pktws(arg)
 	if not p.pid then
 		return p
 	end
@@ -564,6 +568,11 @@ function pktws_up(arg, stdout, stderr)
 		return {errcode=r3, errmsg = "pktws exec error"}
 	else
 		return {errcode=r3, errmsg = "pktws exited with code "..r3}
+	end
+end
+local function pktws_down(pktws)
+	if not CHECKER.SIMULATE then
+		process_kill_wait(pktws.pid, posix_signal.SIGKILL)
 	end
 end
 
@@ -590,7 +599,6 @@ local function nft_scheme(l3proto, l4proto, port, ips)
 		ipf_s=""
 		ipf_d=""
 	end
-
 	process_execute_wait("nft",{"delete table",ipv,CHECKER.NFT_TABLE}, nil, PROCESS_STD_CLOSE) -- 2>/dev/null
 	local cmd={
 		{"create table",ipv,CHECKER.NFT_TABLE},
@@ -604,9 +612,7 @@ local function nft_scheme(l3proto, l4proto, port, ips)
 	}
 	if l4proto=="tcp" then
 		-- needed by autottl
-		cmd=array_append(cmd,{
-			{"add rule",ipv,CHECKER.NFT_TABLE,"prenat tcp sport",port,"tcp flags & (syn | ack) == (syn | ack)",ipf_s,"queue num",CHECKER.QNUM}
-		})
+		table.insert(cmd,{"add rule",ipv,CHECKER.NFT_TABLE,"prenat tcp sport",port,"tcp flags & (syn | ack) == (syn | ack)",ipf_s,"queue num",CHECKER.QNUM})
 	end
 
 	for i,arg in ipairs(cmd) do
@@ -616,7 +622,6 @@ local function nft_scheme(l3proto, l4proto, port, ips)
 			return false
 		end
 	end
-
 	-- process_execute_wait("nft",{"list table",ipv,CHECKER.NFT_TABLE})
 	return true
 end
@@ -738,21 +743,19 @@ end
 function strategy_curl_single_tester(target, working, strategy)
 	print("- "..curl_target_banner(target).." : "..strategy_banner(strategy))
 
-	local available
+	local available,res,pktws
+
 	if CHECKER.SIMULATE then
 		available = math.random(0,99)<CHECKER.SIM_SUCCESS_RATE
 		print(available and ANSI.GREEN.."SIM SUCCESS"..ANSI.RESET or ANSI.RED.."SIM FAILED"..ANSI.RESET)
-		return available
+		goto ret
 	end
-
-	local res
-	local pktws
 
 	available=true
 
 	-- do not run pktws for empty stratos
 	if strategy and #strategy>0 then
-		pktws = pktws_up(strategy, PROCESS_STD_CLOSE)
+		pktws = pktws_up(strategy)
 		if not pktws.pid then
 			print(ANSI.RED.."pktws error"..ANSI.RESET.." : "..pktws.errcode.." : "..pktws.errmsg)
 			return false
@@ -789,13 +792,12 @@ function strategy_curl_single_tester(target, working, strategy)
 			end
 		end
 	end
-	if pktws then
-		process_kill_wait(pktws.pid, posix_signal.SIGKILL) -- kill as fast as possible
-	end
+	pktws_down(pktws)
 	if target.repeats>1 then
 		print(available and ANSI.GREEN.."!!!!! AVAILABLE !!!!!"..ANSI.RESET or "UNAVAILABLE")
 	end
 
+::ret::
 	if available and working then
 		table.insert(working, strategy or {})
 	end
@@ -1173,7 +1175,7 @@ local function curl_standard_multi(target, working, param)
 			local ok=false
 			for j,pos in ipairs(splits) do
 				ok = strategy_curl_single_tester(target, working,
-				 array_append(wss, {PAYLOAD_FILTER[param.proto], "--lua-desync="..splitf..":pos="..pos})
+				 array_append(wss, PAYLOAD_FILTER[param.proto], "--lua-desync="..splitf..":pos="..pos)
 				) or ok
 			end
 			if ok and target.scanlevel~="force" and #wss==0 then
@@ -1200,18 +1202,18 @@ local function curl_standard_seqovl_http(target, working, param)
 	end
 
 	strategy_curl_single_tester(target, working, {PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=1","--lua-desync=drop"})
-	strategy_curl_single_tester(target, working, array_append(patblob, {PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=#"..pat..":seqovl_pattern="..pat,"--lua-desync=drop"}))
+	strategy_curl_single_tester(target, working, array_append(patblob, PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=#"..pat..":seqovl_pattern="..pat,"--lua-desync=drop"))
 
 	local ok=false
 	for i,pos in ipairs{"method+2","method+2,midsld"} do
 		ok = strategy_curl_single_tester(target, working, {PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=1"}) or ok
-		ok = strategy_curl_single_tester(target, working, array_append(patblob, {PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=#"..pat..":seqovl_pattern="..pat})) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(patblob, PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=#"..pat..":seqovl_pattern="..pat)) or ok
 		if ok and target.scanlevel~="force" then break end
 	end
 	ok=false
 	for i,pos in ipairs{{"method+1","method+2"},{"midsld-1","midsld"},{"method+1","method+2,midsld"}} do
 		ok = strategy_curl_single_tester(target, working, {PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]}) or ok
-		ok = strategy_curl_single_tester(target, working, array_append(patblob, {PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]..":seqovl_pattern="..pat})) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(patblob, PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]..":seqovl_pattern="..pat)) or ok
 		if ok and target.scanlevel~="force" then break end
 	end
 end
@@ -1230,23 +1232,23 @@ local function curl_standard_seqovl_https(target, working, param)
 	for n, wss in ipairs({{},WSSIZE_MOD}) do
 		local ok_any=false
 
-		ok_any = strategy_curl_single_tester(target, working, array_append(wss,{PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=1","--lua-desync=drop"})) or ok_any
-		ok_any = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,{PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=#"..pat..":seqovl_pattern="..pat,"--lua-desync=drop"})) or ok_any
-		ok_any = strategy_curl_single_tester(target, working, array_append(patblob,wss,{PAYLOAD_FILTER[param.proto]},padencap_mod,{"--lua-desync=tcpseg:pos=0,-1:seqovl=#patmod:seqovl_pattern=patmod","--lua-desync=drop"})) or ok_any
+		ok_any = strategy_curl_single_tester(target, working, array_append(wss,PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=1","--lua-desync=drop")) or ok_any
+		ok_any = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,PAYLOAD_FILTER[param.proto],"--lua-desync=tcpseg:pos=0,-1:seqovl=#"..pat..":seqovl_pattern="..pat,"--lua-desync=drop")) or ok_any
+		ok_any = strategy_curl_single_tester(target, working, array_append(patblob,wss,PAYLOAD_FILTER[param.proto],padencap_mod,"--lua-desync=tcpseg:pos=0,-1:seqovl=#patmod:seqovl_pattern=patmod","--lua-desync=drop")) or ok_any
 
 		local ok=false
 		for i,pos in ipairs{"10","10,sniext+1","10,midsld"} do
-			ok = strategy_curl_single_tester(target, working, array_append(wss,{PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=1"})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,{PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=#"..pat..":seqovl_pattern="..pat})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,{PAYLOAD_FILTER[param.proto]},padencap_mod,{"--lua-desync=multisplit:pos="..pos..":seqovl=#patmod:seqovl_pattern=patmod"})) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(wss,PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=1")) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,PAYLOAD_FILTER[param.proto],"--lua-desync=multisplit:pos="..pos..":seqovl=#"..pat..":seqovl_pattern="..pat)) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,PAYLOAD_FILTER[param.proto],padencap_mod,"--lua-desync=multisplit:pos="..pos..":seqovl=#patmod:seqovl_pattern=patmod")) or ok
 			if ok and target.scanlevel~="force" then break end
 		end
 		ok_any = ok_any or ok
 
 		ok=false
 		for i,pos in ipairs{{"1","2"},{"sniext","sniext+1"},{"sniext+3","sniext+4"},{"midsld-1","midsld"},{"1","2,midsld"}} do
-			ok = strategy_curl_single_tester(target, working, array_append(wss,{PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,{PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]..":seqovl_pattern="..pat})) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(wss,PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1])) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(patblob,rnd_mod,wss,PAYLOAD_FILTER[param.proto],"--lua-desync="..param.v.MULTIDISORDER..":pos="..pos[2]..":seqovl="..pos[1]..":seqovl_pattern="..pat)) or ok
 			if ok and target.scanlevel~="force" then break end
 		end
 		ok_any = ok_any or ok
@@ -1274,11 +1276,11 @@ local function curl_standard_syndata_http(target, working, param)
 	end
 
 	strategy_curl_single_tester(target, working, {"--lua-desync=syndata"})
-	strategy_curl_single_tester(target, working, array_append(blob,{"--lua-desync=syndata:blob="..blob_name}))
+	strategy_curl_single_tester(target, working, array_append(blob,"--lua-desync=syndata:blob="..blob_name))
 
 	for i,splitf in ipairs({"multisplit", param.v.MULTIDISORDER}) do
-		strategy_curl_single_tester(target, working, array_append({"--lua-desync=syndata"},{PAYLOAD_FILTER[param.proto]},{"--lua-desync="..splitf}))
-		strategy_curl_single_tester(target, working, array_append(blob,{"--lua-desync=syndata:blob="..blob_name},{PAYLOAD_FILTER[param.proto]},{"--lua-desync="..splitf}))
+		strategy_curl_single_tester(target, working, {"--lua-desync=syndata",PAYLOAD_FILTER[param.proto],"--lua-desync="..splitf})
+		strategy_curl_single_tester(target, working, array_append(blob,"--lua-desync=syndata:blob="..blob_name,PAYLOAD_FILTER[param.proto],"--lua-desync="..splitf))
 	end
 end
 local function curl_standard_syndata_https(target, working, param)
@@ -1293,15 +1295,15 @@ local function curl_standard_syndata_https(target, working, param)
 
 	for n, wss in ipairs({{},WSSIZE_MOD}) do
 		local ok=false
-		ok = strategy_curl_single_tester(target, working, array_append(wss,{"--lua-desync=syndata"})) or ok
-		ok = strategy_curl_single_tester(target, working, array_append(wss,{"--lua-desync=syndata:blob=0x1603"})) or ok
-		ok = strategy_curl_single_tester(target, working, array_append(blob,wss,{"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,rndsni"})) or ok
-		ok = strategy_curl_single_tester(target, working, array_append(blob,wss,{"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,sni=google.com"})) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(wss,"--lua-desync=syndata")) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(wss,"--lua-desync=syndata:blob=0x1603")) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(blob,wss,"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,rndsni")) or ok
+		ok = strategy_curl_single_tester(target, working, array_append(blob,wss,"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,sni=google.com")) or ok
 		for i,splitf in ipairs({"multisplit", param.v.MULTIDISORDER}) do
-			ok = strategy_curl_single_tester(target, working, array_append(wss,{"--lua-desync=syndata","--lua-desync="..splitf})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(wss,{"--lua-desync=syndata:blob=0x1603","--lua-desync="..splitf})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(blob,wss,{"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,rndsni","--lua-desync="..splitf})) or ok
-			ok = strategy_curl_single_tester(target, working, array_append(blob,wss,{"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,sni=google.com","--lua-desync="..splitf})) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(wss,"--lua-desync=syndata","--lua-desync="..splitf)) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(wss,"--lua-desync=syndata:blob=0x1603","--lua-desync="..splitf)) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(blob,wss,"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,rndsni","--lua-desync="..splitf)) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(blob,wss,"--lua-desync=syndata:blob="..blob_name..":tls_mod=rnd,dupsid,sni=google.com","--lua-desync="..splitf)) or ok
 		end
 		if param.proto~="https_12" or param.v.NOTEST_WSSIZE or ok and target.scanlevel~="force" then
 			-- wssize is useful only for tls 1.2
@@ -1331,8 +1333,8 @@ local function curl_standard_fake_http(target, working, param)
 		for i,ff in ipairs({fake,"0x00000000"}) do
 			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
 				ok = strategy_curl_single_tester(target, working, array_append(blob,
-				 {PAYLOAD_FILTER[param.proto],
-				  string.format("--lua-desync=fake:blob=%s:%s%s:repeats=%u",ff,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS)},f))
+				  PAYLOAD_FILTER[param.proto],
+				  string.format("--lua-desync=fake:blob=%s:%s%s:repeats=%u",ff,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),f))
 				 or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1350,9 +1352,9 @@ local function curl_standard_fake_http(target, working, param)
 			 or ok
 			if string.find(fooling,"tcp_md5",1,true) then
 				ok = strategy_curl_single_tester(target, working, array_append(blob,
-				 {PAYLOAD_FILTER[param.proto],
+				  PAYLOAD_FILTER[param.proto],
 				  string.format("--lua-desync=fake:blob=%s:%s:repeats=%u",ff,fooling,param.v.FAKE_REPEATS),
-				  "--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5}))
+				  "--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
 				 or ok
 			end
 			if target.scanlevel=="veryquick" and ok then goto endfool end
@@ -1366,8 +1368,8 @@ local function curl_standard_fake_http(target, working, param)
 		for i,ff in ipairs({fake,"0x00000000"}) do
 			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
 				ok = strategy_curl_single_tester(target, working, array_append(blob,
-				 {PAYLOAD_FILTER[param.proto],
-				  string.format("--lua-desync=fake:blob=%s:%s%s,3-20:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.FAKE_REPEATS)},f))
+				  PAYLOAD_FILTER[param.proto],
+				  string.format("--lua-desync=fake:blob=%s:%s%s,3-20:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.FAKE_REPEATS),f))
 				 or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1392,7 +1394,6 @@ local function curl_standard_fake_https(target, working, param)
 	end
 
 	local function vary_(pre, fool, post)
-		local ok=false
 		local stratos={
 			{string.format("--lua-desync=fake:blob=%s:%s:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
 			{string.format("--lua-desync=fake:blob=0x00000000:%s:repeats=%s",fool,param.v.FAKE_REPEATS)},
@@ -1401,8 +1402,9 @@ local function curl_standard_fake_https(target, working, param)
 			{string.format("--lua-desync=multisplit:blob=%s:%s:pos=2:nodrop:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
 			{string.format("--lua-desync=fake:blob=%s:%s:tls_mod=rnd,dupsid,padencap:repeats=%s",fake,fool,param.v.FAKE_REPEATS)}
 		}
+		local ok=false
 		for i,strato in ipairs(stratos) do
-			ok = strategy_curl_single_tester(target, working, array_append(blob,pre,{PAYLOAD_FILTER[param.proto]},strato,post)) or ok
+			ok = strategy_curl_single_tester(target, working, array_append(blob,pre,PAYLOAD_FILTER[param.proto],strato,post)) or ok
 			if ok and target.scanlevel=="veryquick" then break end
 		end
 		return ok
@@ -1414,7 +1416,7 @@ local function curl_standard_fake_https(target, working, param)
 		if ok and target.scanlevel=="veryquick" then return ok end
 		if string.find(fool,"tcp_md5",1,true) then
 			ok = vary_(pre, fool,
-			 array_append(post_fixed,{"--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5}))
+			 array_append(post_fixed,"--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
 			 or ok
 		end
 		return ok
@@ -1466,15 +1468,184 @@ local function curl_standard_fake(target, working, param)
 		 param.v.NOTEST_FAKE_HTTP, param.v.NOTEST_FAKE_HTTPS,
 		 curl_standard_fake_http, curl_standard_fake_https)
 end
+local function curl_standard_faked(target, working, param)
+	if not (param.proto=="http" and not param.v.NOTEST_FAKED_HTTP or
+		(param.proto=="https_12" or param.proto=="https_13") and not param.v.NOTEST_FAKED_HTTPS)
+	then
+		return
+	end
+	print_script_name()
+	curl_standard_rt_init(param)
+
+	local patblob, patp
+	local patfile = param.proto=="http" and param.v.FAKED_PATTERN_HTTP or param.v.FAKED_PATTERN_HTTPS
+	if patfile then
+		patp, patblob = ":pattern=faked_pat", {"--blob=faked_pat"..":@"..patfile}
+	else
+		patp, patblob = "", {}
+	end
+
+	local splitfs={}
+	-- do not test fakedsplit if multisplit works
+	if not param.skip["multisplit"] or target.scanlevel=="force" then table.insert(splitfs,"fakedsplit") end
+	-- do not test fakeddisorder if multidisorder works
+	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then table.insert(splitfs,"fakeddisorder") end
+	if #splitfs==0 then return end
+
+	for n, wss in ipairs({{},WSSIZE_MOD}) do
+		local ok_any = false
+		for i,splitf in ipairs(splitfs) do
+
+			local ok=false
+			for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
+				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					  PAYLOAD_FILTER[param.proto],
+					  string.format("--lua-desync=%s%s:%s%s:repeats=%u",splitf,patp,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
+					  f))
+					 or ok
+					if ok and target.scanlevel~="force" then break end
+				end
+				if ok then break end
+			end
+			ok_any = ok_any or ok
+
+			ok = false
+			for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
+				ok = strategy_curl_single_tester(target, working, array_append(patblob,
+				  PAYLOAD_FILTER[param.proto],
+				  string.format("--lua-desync=%s%s:%s:repeats=%u",splitf,patp,fooling,param.v.FAKE_REPEATS)))
+				 or ok
+				if string.find(fooling,"tcp_md5",1,true) then
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					  PAYLOAD_FILTER[param.proto],
+					  string.format("--lua-desync=%s%s:%s:repeats=%u",splitf,patp,fooling,param.v.FAKE_REPEATS),
+					  "--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
+					 or ok
+				end
+				if target.scanlevel=="veryquick" and ok then break end
+			end
+			ok_any = ok_any or ok
+
+			ok = false
+			for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
+				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					  PAYLOAD_FILTER[param.proto],
+					  string.format("--lua-desync=%s%s:%s%s,3-20:repeats=%u",splitf,patp,AUTOTTL_MOD[target.l3proto],delta,param.v.FAKE_REPEATS),
+					  f))
+					 or ok
+					if ok and target.scanlevel~="force" then break end
+				end
+				if ok and target.scanlevel=="veryquick" then break end
+			end
+			ok_any = ok_any or ok
+
+			if ok_any and target.scanlevel~="force" and #wss==0 then
+				-- do not need more complex tests with splitf
+				param.skip[splitf]=true
+			end
+		end
+		if param.proto~="https_12" or param.v.NOTEST_WSSIZE or ok_any and target.scanlevel~="force" then
+			-- wssize is useful only for tls 1.2
+			break
+		end
+	end
+end
+local function curl_standard_hostfake(target, working, param)
+	if not (param.proto=="http" and not param.v.NOTEST_HOSTFAKE_HTTP or
+		(param.proto=="https_12" or param.proto=="https_13") and not param.v.NOTEST_HOSTFAKE_HTTPS)
+	then
+		return
+	end
+	print_script_name()
+	curl_standard_rt_init(param)
+
+	local function vary_(pre, fool, post)
+		local host=param.v.HOSTFAKE and "host="..param.v.HOSTFAKE..":" or ""
+		local base=string.format("--lua-desync=hostfakesplit:%s%s:repeats=%s",host,fool,param.v.FAKE_REPEATS)
+		local stratos={
+			{base},
+			{base..":disorder_after"},
+			{base..":midhost=midsld"},
+			{base..":midhost=midsld:disorder_after"},
+			{base..":nofake1"},
+			{base..":nofake1:disorder_after"},
+			{base..":nofake2"},
+			{base..":nofake2:disorder_after"},
+			{base..":nofake2:midhost=midsld"},
+			{base..":nofake2:midhost=midsld:disorder_after"}
+		}
+		local ok=false
+		for j,strato in ipairs(stratos) do
+			ok = strategy_curl_single_tester(target, working, array_append(pre,PAYLOAD_FILTER[param.proto],strato,post)) or ok
+			if ok and target.scanlevel=="veryquick" then break end
+		end
+		return ok
+	end
+	local function vary(pre, fool, post)
+		local post_fixed = post or {}
+		local ok=false
+		ok = vary_(pre, fool, post_fixed) or ok
+		if ok and target.scanlevel=="veryquick" then return ok end
+		if string.find(fool,"tcp_md5",1,true) then
+			ok = vary_(pre, fool,
+			 array_append(post_fixed,"--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
+			 or ok
+		end
+		return ok
+	end
+
+	for n, wss in ipairs({{},WSSIZE_MOD}) do
+		local ok_any
+
+		local ok=false
+		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
+			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+				ok = vary(wss,TTL_MOD[target.l3proto]..ttl,f) or ok
+				if ok and target.scanlevel~="force" then break end
+			end
+			if ok then break end
+		end
+		ok_any = ok
+
+		ok = false
+		for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
+			ok = vary(wss,fooling) or ok
+			if target.scanlevel=="veryquick" and ok then break end
+		end
+		ok_any = ok_any or ok
+
+		ok = false
+		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
+			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+				ok = vary(wss,string.format("%s%u,3-20",AUTOTTL_MOD[target.l3proto],delta),f) or ok
+				if ok and target.scanlevel~="force" then break end
+			end
+			if target.scanlevel=="veryquick" and ok then break end
+		end
+		ok_any = ok_any or ok
+
+		if ok_any and target.scanlevel~="force" and #wss==0 then
+			-- do not need more complex tests with hostfake
+			param.skip["hostfake"]=true
+		end
+		if param.proto~="https_12" or param.v.NOTEST_WSSIZE or ok_any and target.scanlevel~="force" then
+			-- wssize is useful only for tls 1.2
+			break
+		end
+	end
+end
 
 function strategy_curl_standard_tester(...)
 	curl_standard_http_basic(...)
 	curl_standard_misc(...)
 	curl_standard_oob(...)
 	curl_standard_multi(...)
-	curl_standard_seqovl(...)
 	curl_standard_syndata(...)
 	curl_standard_fake(...)
+	curl_standard_faked(...)
+	curl_standard_hostfake(...)
 end
 
 -- standard test blockcheck compatible vars
@@ -1525,6 +1696,7 @@ function blockcheck_standard_vars()
 	v.FAKE_QUIC = os.getenv("FAKE_QUIC")
 	v.FAKED_PATTERN_HTTP = os.getenv("FAKED_PATTERN_HTTP")
 	v.FAKED_PATTERN_HTTPS = os.getenv("FAKED_PATTERN_HTTPS")
+
 	-- hostname
 	v.HOSTFAKE = os.getenv("HOSTFAKE")
 
