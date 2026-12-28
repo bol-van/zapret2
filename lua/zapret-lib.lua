@@ -362,18 +362,22 @@ end
 
 -- create and return new array with elements from any number of arrays
 function array_append(...)
-	local args = {...} -- собираем все аргументы в таблицу
+	local args = {...}
 	local all = {}
 	for a, v in ipairs(args) do
-		for i = 1, #v do
-			all[#all+1] = v[i]
+		if type(v)=="table" then
+			for i = 1, #v do
+				all[#all+1] = v[i]
+			end
+		else
+			all[#all+1] = v
 		end
 	end
 	return all
 end
 -- create and return new table with elements from any number of tables
 function table_append(...)
-	local args = {...} -- собираем все аргументы в таблицу
+	local args = {...}
 	local all = {}
 	for a, v in ipairs(args) do
 		for k, vv in pairs(v) do

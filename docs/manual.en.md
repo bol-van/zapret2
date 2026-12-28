@@ -2790,7 +2790,8 @@ Performs a linear search in table `a` for value `v`. `array_field_search` assume
 function array_append(...)
 ```
 
-Appends elements from all table arguments. All tables must have numeric indices.
+Concatenates elements from all the provided tables into a single table and returns it. All tables use numeric indices.
+Arguments may also be non-table values; in such cases, each is treated as a single-element table containing that value.
 
 ### table_append
 
