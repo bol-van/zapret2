@@ -1268,10 +1268,7 @@ local function curl_standard_seqovl_https(target, working, param)
 	end
 end
 local function curl_standard_seqovl(target, working, param)
-	curl_standard_proto_fork
-		(target, working, param,
-		 param.v.NOTEST_SEQOVL_HTTP, param.v.NOTEST_SEQOVL_HTTPS,
-		 curl_standard_seqovl_http, curl_standard_seqovl_https)
+	curl_standard_proto_fork(target, working, param, param.v.NOTEST_SEQOVL_HTTP, param.v.NOTEST_SEQOVL_HTTPS, curl_standard_seqovl_http, curl_standard_seqovl_https)
 end
 local function curl_standard_syndata_http(target, working, param)
 	local blob, blob_name
@@ -1320,10 +1317,7 @@ local function curl_standard_syndata_https(target, working, param)
 	end
 end
 local function curl_standard_syndata(target, working, param)
-	curl_standard_proto_fork
-		(target, working, param,
-		 param.v.NOTEST_SYNDATA_HTTP, param.v.NOTEST_SYNDATA_HTTPS,
-		 curl_standard_syndata_http, curl_standard_syndata_https)
+	curl_standard_proto_fork(target, working, param, param.v.NOTEST_SYNDATA_HTTP, param.v.NOTEST_SYNDATA_HTTPS, curl_standard_syndata_http, curl_standard_syndata_https)
 end
 local function curl_standard_fake_http(target, working, param)
 	local fake, blob
@@ -1471,10 +1465,7 @@ local function curl_standard_fake_https(target, working, param)
 	end
 end
 local function curl_standard_fake(target, working, param)
-	curl_standard_proto_fork
-		(target, working, param,
-		 param.v.NOTEST_FAKE_HTTP, param.v.NOTEST_FAKE_HTTPS,
-		 curl_standard_fake_http, curl_standard_fake_https)
+	curl_standard_proto_fork(target, working, param, param.v.NOTEST_FAKE_HTTP, param.v.NOTEST_FAKE_HTTPS, curl_standard_fake_http, curl_standard_fake_https)
 end
 local function curl_standard_faked(target, working, param)
 	if not (param.proto=="http" and not param.v.NOTEST_FAKED_HTTP or
