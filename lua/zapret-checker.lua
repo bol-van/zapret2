@@ -73,13 +73,23 @@ local LUADIR = os.getenv("LUADIR")
 local UNAME, ARCH, LUABASE
 local WIN_L3PROTO, WIN_L4PROTO, WIN_PORT, WIN_IP_FILTER
 local MDIG_CACHE={}
-local CURL_HDR_FILE="/tmp/luacheck-hdr-"..getpid()
+local TMPDIR, CURL_HDR_FILE
 local PROCESS_GROUP_ID
 
 -- fill constants once
 local function prepare()
 	UNAME=sysname()
 	ARCH=uname().machine
+
+	-- in Windows /tmp will not work for native processes
+	-- windows curl accepts paths with straight slash
+	local tmp = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
+	if UNAME=="CYGWIN" then
+		tmp = tmp:gsub("^/cygdrive/(%a)/", "%1:/")
+		tmp = tmp:gsub("[/\\]+$", "")
+	end
+	TMPDIR=tmp
+	CURL_HDR_FILE=TMPDIR.."/luacheck-hdr-"..getpid()
 
 	local zapret_base = os.getenv("ZAPRET_BASE")
 	if zapret_base then
