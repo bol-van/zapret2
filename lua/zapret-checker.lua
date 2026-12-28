@@ -9,7 +9,7 @@ It uses --interpreter mode of pktws itself and does not require shell scripts.
 Start exploring from the luacheck_example() and luacheck_example_interactive() functions.
 To implement custom check logic write your own tester function. See strategy_curl_list_tester().
 
-Example command :
+Example commands :
 
 /opt/zapret2/nfq2/nfqws2 --interpreter \
  --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
@@ -18,6 +18,14 @@ Example command :
 /opt/zapret2/nfq2/nfqws2 --interpreter \
  --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
  --lua-init="luacheck_example_interactive()"
+
+/opt/zapret2/nfq2/nfqws2 --interpreter \
+ --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
+ --lua-init="luacheck_standard()"
+
+/opt/zapret2/nfq2/nfqws2 --interpreter \
+ --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
+ --lua-init="luacheck_standard_interactive()"
 
 INTERPRETER MODE ONLY OR WILL NOT WORK  !
 UNSOLVED: cygwin often fails to fork. partially fixed by retry
@@ -571,7 +579,7 @@ function pktws_up(arg)
 	end
 end
 local function pktws_down(pktws)
-	if not CHECKER.SIMULATE then
+	if not CHECKER.SIMULATE and pktws and pktws.pid~=0 then
 		process_kill_wait(pktws.pid, posix_signal.SIGKILL)
 	end
 end
@@ -1499,7 +1507,7 @@ local function curl_standard_faked(target, working, param)
 			local ok=false
 			for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
 				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
-					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 					  PAYLOAD_FILTER[param.proto],
 					  string.format("--lua-desync=%s%s:%s%s:repeats=%u",splitf,patp,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
 					  f))
@@ -1512,12 +1520,12 @@ local function curl_standard_faked(target, working, param)
 
 			ok = false
 			for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
-				ok = strategy_curl_single_tester(target, working, array_append(patblob,
+				ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 				  PAYLOAD_FILTER[param.proto],
 				  string.format("--lua-desync=%s%s:%s:repeats=%u",splitf,patp,fooling,param.v.FAKE_REPEATS)))
 				 or ok
 				if string.find(fooling,"tcp_md5",1,true) then
-					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 					  PAYLOAD_FILTER[param.proto],
 					  string.format("--lua-desync=%s%s:%s:repeats=%u",splitf,patp,fooling,param.v.FAKE_REPEATS),
 					  "--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
@@ -1530,7 +1538,7 @@ local function curl_standard_faked(target, working, param)
 			ok = false
 			for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
 				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
-					ok = strategy_curl_single_tester(target, working, array_append(patblob,
+					ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 					  PAYLOAD_FILTER[param.proto],
 					  string.format("--lua-desync=%s%s:%s%s,3-20:repeats=%u",splitf,patp,AUTOTTL_MOD[target.l3proto],delta,param.v.FAKE_REPEATS),
 					  f))
