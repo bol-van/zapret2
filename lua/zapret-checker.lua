@@ -2318,16 +2318,17 @@ local noise = require "linenoise"
 
 -- ask something from terminal and throw error if they ctrl+C
 function linenoise(prompt)
+	local s
 	if posix_unistd.isatty(1) then
-		local s = noise.linenoise(prompt)
-		if not s then
-			error(ANSI.RED.."CANCELLED"..ANSI.RESET)
-		end
+		s = noise.linenoise(prompt)
 	else
 		-- stdout redirected. linenoise hangs. use simple input without arrows, page up/down, etc
 		io.write(prompt)
 		io.flush()
 		s = io.read()
+	end
+	if not s then
+		error(ANSI.RED.."CANCELLED"..ANSI.RESET)
 	end
 	return s
 end
