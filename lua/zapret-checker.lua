@@ -1,34 +1,28 @@
 --[[
 
-This is example code for possible own blockcheck support.
-If somebody wants to implement their own blockcheck, they can use this code as a start.
+Lua based strategy tester. Replacement for blockcheck2.sh shell script.
 
 It supports Linux (nftables only), FreeBSD and CYGWIN.
-It uses --interpreter mode of pktws itself and does not require shell scripts.
+Uses --interpreter mode of pktws itself and does not require shell scripts.
+Requires curl with --connect-to and --tls-max options support. Older mbedtls curl's do not support --tls-max.
+OpenSSL and LibreSSL are OK.
 
 Start exploring from the luacheck_example() and luacheck_example_interactive() functions.
 To implement custom check logic write your own tester function. See strategy_curl_list_tester().
 
 Example commands :
 
-/opt/zapret2/nfq2/nfqws2 --interpreter \
- --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
- --lua-init="luacheck_example()"
-
-/opt/zapret2/nfq2/nfqws2 --interpreter \
- --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
- --lua-init="luacheck_example_interactive()"
-
-/opt/zapret2/nfq2/nfqws2 --interpreter \
- --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
- --lua-init="luacheck_standard()"
-
-/opt/zapret2/nfq2/nfqws2 --interpreter \
- --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua \
- --lua-init="luacheck_standard_interactive()"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck_example()"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck_example_interactive()"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck_standard()"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck_standard_interactive()"
 
 INTERPRETER MODE ONLY OR WILL NOT WORK  !
-UNSOLVED: cygwin often fails to fork. partially fixed by retry
+
+CYGWIN often fails to fork. partially fixed by retry. if not enough apply fix.
+fix disables ASLR and decreases code security. good to unfix outside of luacheck.
+fix: powershell "Set-ProcessMitigation -Name winws2.exe -Disable ForceRelocateImages, BottomUp"
+unfix: reg delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\winws2.exe" /f
 
 ]]
 
@@ -70,7 +64,7 @@ local posix_glob = require "posix.glob"
 local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
 local MDIG = os.getenv("MDIG")
 local LUADIR = os.getenv("LUADIR")
-local UNAME, ARCH, LUABASE
+local UNAME, UNAME_ALL, LUABASE
 local WIN_L3PROTO, WIN_L4PROTO, WIN_PORT, WIN_IP_FILTER
 local MDIG_CACHE={}
 local TMPDIR, CURL_HDR_FILE
@@ -79,7 +73,7 @@ local PROCESS_GROUP_ID
 -- fill constants once
 local function prepare()
 	UNAME=sysname()
-	ARCH=uname().machine
+	UNAME_ALL=uname()
 
 	-- in Windows /tmp will not work for native processes
 	-- windows curl accepts paths with straight slash
@@ -160,6 +154,7 @@ local function color_init()
 end
 
 color_init()
+
 
 function process_wait_all()
 	while (posix_sys_wait.wait()) do end
@@ -690,6 +685,7 @@ local function winws_ip_filter(l3proto, ips)
 end
 -- prepare firewall redirection
 local function pktws_prepare(l3proto, l4proto, port, ips)
+	if CHECKER.SIMULATE then return true end
 	if UNAME=="CYGWIN" then
 		WIN_L3PROTO = l3proto
 		WIN_L4PROTO = l4proto
@@ -932,6 +928,8 @@ end
 
 -- BLOCKCHECK COMMON
 
+local SCANLEVELS={"veryquick","quick","standard","force"}
+
 local function ipvs_tokenize(s)
 	local IPVS = s or "46"
 	local ipvs={}
@@ -954,8 +952,8 @@ function blockcheck_vars()
 	v.ipvs = ipvs_tokenize(os.getenv("IPVS"))
 	v.REPEATS=tonumber(os.getenv("REPEATS")) or 1
 	v.PARALLEL=os.getenv("PARALLEL")=="1"
-	-- quick, standard, force
 	v.SCANLEVEL=os.getenv("SCANLEVEL") or "standard"
+	if not array_search(SCANLEVELS,v.SCANLEVEL) then v.SCANLEVEL="standard" end
 	return v
 end
 
@@ -1001,7 +999,7 @@ function make_blockcheck_target(blockcheck_vars, urls, l4proto, curl_opt, param)
 	  param=param}
 end
 function https_get_mod(blockcheck_vars)
-	return blockcheck_vars.CURL_HTTPS_GET~=1 and {"-I"} or {}
+	return blockcheck_vars.CURL_HTTPS_GET and {} or {"-I"}
 end
 
 -- print caller's name
@@ -1020,6 +1018,18 @@ local HTTP3_MOD={"--http3-only"}
 local WSSIZE_MOD={"--lua-desync=wssize:wsize=1:scale=6"}
 local TTL_MOD={[4]="ip_ttl=", [6]="ip6_ttl="}
 local AUTOTTL_MOD={[4]="ip_autottl=", [6]="ip6_autottl="}
+local HOSTFAKE_MOD={
+	"",
+	":disorder_after",
+	":midhost=midsld",
+	":midhost=midsld:disorder_after",
+	":nofake1",
+	":nofake1:disorder_after",
+	":nofake2",
+	":nofake2:disorder_after",
+	":nofake2:midhost=midsld",
+	":nofake2:midhost=midsld:disorder_after"
+}
 local PAYLOAD_FILTER={
 	http="--payload=http_req",
 	https_12="--payload=tls_client_hello",
@@ -1123,8 +1133,22 @@ local function curl_standard_proto_fork(target, working, param, notest_http, not
 	curl_standard_rt_init(param)
 	testf(target, working, param)
 end
-
-
+local function curl_standard_splits(target, param)
+	if param.proto=="http" then
+		return {'method+2','midsld','method+2,midsld'}
+	elseif param.proto=="https_12" or param.proto=="https_13" then
+		return (target.scanlevel=="quick" or target.scanlevel=="veryquick")
+		 and {"1","midsld","1,midsld","host+1,midsld-2,midsld,midsld+2,endhost-1"}
+		 or {"2","1","sniext+1","sniext+4","host+1","midsld","1,midsld","1,midsld,1220","1,sniext+1","host+1,midsld-2,midsld,midsld+2,endhost-1"}
+	else
+		return {}
+	end
+end
+local function curl_standard_ack1_drop(target)
+	return (target.scanlevel=="quick" or target.scanlevel=="veryquick")
+	 and {{}}
+	 or {{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}}
+end
 
 local function curl_standard_http_basic(target, working, param)
 	if param.proto~="http" or param.v.NOTEST.BASIC_HTTP then return end
@@ -1175,15 +1199,7 @@ local function curl_standard_multi(target, working, param)
 
 	curl_standard_rt_init(param)
 
-	local splits
-	if param.proto=="http" then
-		splits = {"method+2","midsld","method+2,midsld"}
-	else
-		splits = (target.scanlevel=="quick" or target.scanlevel=="veryquick")
-		 and {"1","midsld","1,midsld","host+1,midsld-2,midsld,midsld+2,endhost-1"}
-		 or {"2","1","sniext+1","sniext+4","host+1","midsld","1,midsld","1,midsld,1220","1,sniext+1","host+1,midsld-2,midsld,midsld+2,endhost-1"}
-	end
-
+	local splits = curl_standard_splits(target,param)
 	for n, wss in ipairs({{},WSSIZE_MOD}) do
 		local ok_any=false
 		if #wss>0 then
@@ -1348,7 +1364,7 @@ local function curl_standard_fake_http(target, working, param)
 	local ok=false
 	for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
 		for i,ff in ipairs({fake,"0x00000000"}) do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = strategy_curl_single_tester(target, working, array_append(blob,
 				  PAYLOAD_FILTER[param.proto],
 				  string.format("--lua-desync=fake:blob=%s:%s%s:repeats=%u",ff,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),f))
@@ -1383,7 +1399,7 @@ local function curl_standard_fake_http(target, working, param)
 	ok = false
 	for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
 		for i,ff in ipairs({fake,"0x00000000"}) do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = strategy_curl_single_tester(target, working, array_append(blob,
 				  PAYLOAD_FILTER[param.proto],
 				  string.format("--lua-desync=fake:blob=%s:%s%s,%s:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
@@ -1445,7 +1461,7 @@ local function curl_standard_fake_https(target, working, param)
 
 		local ok=false
 		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = vary(wss,TTL_MOD[target.l3proto]..ttl,f) or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1462,7 +1478,7 @@ local function curl_standard_fake_https(target, working, param)
 
 		ok = false
 		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = vary(wss,string.format("%s%u,%s",AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE),f) or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1483,6 +1499,22 @@ end
 local function curl_standard_fake(target, working, param)
 	curl_standard_proto_fork(target, working, param, param.v.NOTEST.FAKE_HTTP, param.v.NOTEST.FAKE_HTTPS, curl_standard_fake_http, curl_standard_fake_https)
 end
+local function curl_standard_faked_splitfs(target,param)
+	local splitfs={}
+	-- do not test fakedsplit if multisplit works
+	if not param.skip["multisplit"] or target.scanlevel=="force" then
+		table.insert(splitfs,"fakedsplit")
+	else
+		print(ANSI.GREEN.."skipped fakedsplit because multisplit succeeded"..ANSI.RESET)
+	end
+	-- do not test fakeddisorder if multidisorder works
+	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then
+		table.insert(splitfs,"fakeddisorder")
+	else
+		print(ANSI.GREEN.."skipped fakeddisorder because multidisorder succeeded"..ANSI.RESET)
+	end
+	return splitfs
+end
 local function curl_standard_faked(target, working, param)
 	if not (param.proto=="http" and not param.v.NOTEST.FAKED_HTTP or
 		(param.proto=="https_12" or param.proto=="https_13") and not param.v.NOTEST.FAKED_HTTPS)
@@ -1492,11 +1524,7 @@ local function curl_standard_faked(target, working, param)
 	print_script_name()
 	curl_standard_rt_init(param)
 
-	local splitfs={}
-	-- do not test fakedsplit if multisplit works
-	if not param.skip["multisplit"] or target.scanlevel=="force" then table.insert(splitfs,"fakedsplit") end
-	-- do not test fakeddisorder if multidisorder works
-	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then table.insert(splitfs,"fakeddisorder") end
+	local splitfs=curl_standard_faked_splitfs(target,param)
 	if #splitfs==0 then return end
 
 	local patblob, patp
@@ -1513,7 +1541,7 @@ local function curl_standard_faked(target, working, param)
 
 			local ok=false
 			for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
-				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+				for j,f in ipairs(curl_standard_ack1_drop(target)) do
 					ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 					  PAYLOAD_FILTER[param.proto],
 					  string.format("--lua-desync=%s%s:%s%s:repeats=%u",splitf,patp,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
@@ -1544,10 +1572,10 @@ local function curl_standard_faked(target, working, param)
 
 			ok = false
 			for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
-				for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+				for j,f in ipairs(curl_standard_ack1_drop(target)) do
 					ok = strategy_curl_single_tester(target, working, array_append(patblob,wss,
 					  PAYLOAD_FILTER[param.proto],
-					  string.format("--lua-desync=%s%s:%s%s,%s:repeats=%u",splitf,patp,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
+					  string.format("--lua-desync=%s%s:%s%u,%s:repeats=%u",splitf,patp,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
 					  f))
 					 or ok
 					if ok and target.scanlevel~="force" then break end
@@ -1579,21 +1607,9 @@ local function curl_standard_hostfake(target, working, param)
 	local function vary_(pre, fool, post)
 		local host=param.v.HOSTFAKE and "host="..param.v.HOSTFAKE..":" or ""
 		local base=string.format("--lua-desync=hostfakesplit:%s%s:repeats=%s",host,fool,param.v.FAKE_REPEATS)
-		local stratos={
-			{base},
-			{base..":disorder_after"},
-			{base..":midhost=midsld"},
-			{base..":midhost=midsld:disorder_after"},
-			{base..":nofake1"},
-			{base..":nofake1:disorder_after"},
-			{base..":nofake2"},
-			{base..":nofake2:disorder_after"},
-			{base..":nofake2:midhost=midsld"},
-			{base..":nofake2:midhost=midsld:disorder_after"}
-		}
 		local ok=false
-		for j,strato in ipairs(stratos) do
-			ok = strategy_curl_single_tester(target, working, array_append(pre,PAYLOAD_FILTER[param.proto],strato,post)) or ok
+		for j,strato in ipairs(HOSTFAKE_MOD) do
+			ok = strategy_curl_single_tester(target, working, array_append(pre,PAYLOAD_FILTER[param.proto],base..strato,post)) or ok
 			if ok and target.scanlevel=="veryquick" then break end
 		end
 		return ok
@@ -1616,7 +1632,7 @@ local function curl_standard_hostfake(target, working, param)
 
 		local ok=false
 		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = vary(wss,TTL_MOD[target.l3proto]..ttl,f) or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1633,7 +1649,7 @@ local function curl_standard_hostfake(target, working, param)
 
 		ok = false
 		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
-			for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
 				ok = vary(wss,string.format("%s%u,%s",AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE),f) or ok
 				if ok and target.scanlevel~="force" then break end
 			end
@@ -1651,17 +1667,28 @@ local function curl_standard_hostfake(target, working, param)
 		end
 	end
 end
-local function curl_standard_fake_multi_splitfs(target,param)
+local function curl_standard_multi_splitfs(target,param)
 	local splitfs={}
 	-- do not test fakedsplit if multisplit works
-	if not param.skip["multisplit"] or target.scanlevel=="force" then table.insert(splitfs,"multisplit") end
+	if not param.skip["multisplit"] or target.scanlevel=="force" then
+		table.insert(splitfs,"multisplit")
+	else
+		print(ANSI.GREEN.."skipped tests with multisplit because multisplit alone succeeded"..ANSI.RESET)
+	end
 	-- do not test fakeddisorder if multidisorder works
-	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then table.insert(splitfs,param.v.MULTIDISORDER) end
+	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then
+		table.insert(splitfs,param.v.MULTIDISORDER)
+	else
+		print(ANSI.GREEN.."skipped tests with "..param.v.MULTIDISORDER.." because "..param.v.MULTIDISORDER.." alone succeeded"..ANSI.RESET)
+	end
 	return splitfs
 end
 local function curl_standard_fake_multi_http(target, working, param)
-	local splitfs = curl_standard_fake_multi_splitfs(target,param)
-	if #splitfs==0 then return end
+	local splitfs = curl_standard_multi_splitfs(target,param)
+	if #splitfs==0 then
+		print("skipped because all split functions succeeded alone")
+		return
+	end
 
 	local fake, blob
 	if param.v.FAKE_HTTP then
@@ -1672,13 +1699,13 @@ local function curl_standard_fake_multi_http(target, working, param)
 		blob = {}
 	end
 
-	local splits = {'method+2','midsld','method+2,midsld'}
+	local splits = curl_standard_splits(target,param)
 	for n,splitf in ipairs(splitfs) do
 		local ok=false
 		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
 			for m,split in ipairs(splits) do
 				for i,ff in ipairs({fake,"0x00000000"}) do
-					for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
 						ok = strategy_curl_single_tester(target, working, array_append(blob,
 						  PAYLOAD_FILTER[param.proto],
 						  string.format("--lua-desync=fake:blob=%s:%s%s:repeats=%u",ff,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
@@ -1721,10 +1748,10 @@ local function curl_standard_fake_multi_http(target, working, param)
 		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
 			for m,split in ipairs(splits) do
 				for i,ff in ipairs({fake,"0x00000000"}) do
-					for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
 						ok = strategy_curl_single_tester(target, working, array_append(blob,
 						  PAYLOAD_FILTER[param.proto],
-						  string.format("--lua-desync=fake:blob=%s:%s%s,%s:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
+						  string.format("--lua-desync=fake:blob=%s:%s%u,%s:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
 						  string.format("--lua-desync=%s:pos=%s",splitf,split),
 						  f))
 						 or ok
@@ -1738,8 +1765,9 @@ local function curl_standard_fake_multi_http(target, working, param)
 	end
 end
 local function curl_standard_fake_multi_https(target, working, param)
-	local splitfs = curl_standard_fake_multi_splitfs(target,param)
+	local splitfs = curl_standard_multi_splitfs(target,param)
 	if #splitfs==0 then return end
+
 	local fake, blob
 	if param.v.FAKE_HTTPS then
 		fake = "fake_tls"
@@ -1748,6 +1776,7 @@ local function curl_standard_fake_multi_https(target, working, param)
 		fake = "fake_default_tls"
 		blob = {}
 	end
+
 	local function vary_(pre, fool, splitf, split, post)
 		local stratos={
 			{string.format("--lua-desync=fake:blob=%s:%s:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
@@ -1780,16 +1809,14 @@ local function curl_standard_fake_multi_https(target, working, param)
 		return ok
 	end
 
-	local splits = (target.scanlevel=="quick" or target.scanlevel=="veryquick")
-		and {"1","midsld","1,midsld","host+1,midsld-2,midsld,midsld+2,endhost-1"}
-		or {"2","1","sniext+1","sniext+4","host+1","midsld","1,midsld","1,midsld,1220","1,sniext+1","host+1,midsld-2,midsld,midsld+2,endhost-1"}
+	local splits = curl_standard_splits(target,param)
 	for n, wss in ipairs({{},WSSIZE_MOD}) do
 		local ok_any=false
 		for n,splitf in ipairs(splitfs) do
 			local ok=false
 			for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
 				for m,split in ipairs(splits) do
-					for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
 						ok = vary(wss,TTL_MOD[target.l3proto]..ttl,splitf,split,f) or ok
 						if ok and target.scanlevel~="force" then goto endttl end
 					end
@@ -1812,7 +1839,7 @@ local function curl_standard_fake_multi_https(target, working, param)
 			ok = false
 			for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
 				for m,split in ipairs(splits) do
-					for j,f in ipairs{{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}} do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
 						ok = vary(wss,string.format("%s%u,%s",AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE),splitf,split,f) or ok
 						if ok and target.scanlevel~="force" then break end
 					end
@@ -1832,6 +1859,332 @@ end
 local function curl_standard_fake_multi(target, working, param)
 	curl_standard_proto_fork(target, working, param, param.v.NOTEST.FAKE_MULTI_HTTP, param.v.NOTEST.FAKE_MULTI_HTTPS, curl_standard_fake_multi_http, curl_standard_fake_multi_https)
 end
+local function curl_standard_fake_faked_http(target, working, param)
+	local splitfs = curl_standard_faked_splitfs(target,param)
+	if #splitfs==0 then return end
+
+	local fake, blob
+	if param.v.FAKE_HTTP then
+		fake = "fake_http"
+		blob = {"--blob="..fake..":@"..param.v.FAKE_HTTP}
+	else
+		fake = "fake_default_http"
+		blob = {}
+	end
+
+	local patblob, patp
+	if param.v.FAKED_PATTERN_HTTP then
+		patp, patblob = ":pattern=faked_pat", {"--blob=faked_pat"..":@"..param.v.FAKED_PATTERN_HTTP}
+	else
+		patp, patblob = "", {}
+	end
+
+	local splits = curl_standard_splits(target,param)
+	for n,splitf in ipairs(splitfs) do
+		local ok=false
+		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
+			for m,split in ipairs(splits) do
+				for i,ff in ipairs({fake,"0x00000000"}) do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
+						ok = strategy_curl_single_tester(target, working, array_append(blob,patblob,
+						  PAYLOAD_FILTER[param.proto],
+						  string.format("--lua-desync=fake:blob=%s:%s%s:repeats=%u",ff,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
+						  string.format("--lua-desync=%s:pos=%s%s:%s%s:repeats=%u",splitf,split,patp,TTL_MOD[target.l3proto],ttl,param.v.FAKE_REPEATS),
+						  f))
+						 or ok
+						if ok and target.scanlevel~="force" then break end
+					end
+					if target.scanlevel=="veryquick" and ok then goto endttl end
+				end
+			end
+			if ok then break end
+		end
+::endttl::
+
+		ok = false
+		for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
+			for m,split in ipairs(splits) do
+				for j,ff in ipairs({fake,"0x00000000"}) do
+					ok = strategy_curl_single_tester(target, working, array_append(blob,patblob,
+					  PAYLOAD_FILTER[param.proto],
+					  string.format("--lua-desync=fake:blob=%s:%s:repeats=%u",ff,fooling,param.v.FAKE_REPEATS),
+					  string.format("--lua-desync=%s:pos=%s",splitf,split)))
+					 or ok
+					if string.find(fooling,"tcp_md5",1,true) then
+						ok = strategy_curl_single_tester(target, working, array_append(blob,patblob,
+						  PAYLOAD_FILTER[param.proto],
+						  string.format("--lua-desync=fake:blob=%s:%s:repeats=%u",ff,fooling,param.v.FAKE_REPEATS),
+						  string.format("--lua-desync=%s:pos=%s%s:%s:repeats=%u",splitf,split,patp,fooling,param.v.FAKE_REPEATS),
+						  "--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
+						 or ok
+					end
+					if target.scanlevel=="veryquick" and ok then goto endfool end
+				end
+			end
+		end
+::endfool::
+
+		ok = false
+		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
+			for m,split in ipairs(splits) do
+				for i,ff in ipairs({fake,"0x00000000"}) do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
+						ok = strategy_curl_single_tester(target, working, array_append(blob,patblob,
+						  PAYLOAD_FILTER[param.proto],
+						  string.format("--lua-desync=fake:blob=%s:%s%u,%s:repeats=%u",ff,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
+						  string.format("--lua-desync=%s:pos=%s%s:%s%u,%s:repeats=%u",splitf,split,patp,AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE,param.v.FAKE_REPEATS),
+						  f))
+						 or ok
+						if ok and target.scanlevel~="force" then break end
+					end
+				end
+				if target.scanlevel=="veryquick" and ok then goto endauto end
+			end
+		end
+::endauto::
+	end
+end
+local function curl_standard_fake_faked_https(target, working, param)
+	local splitfs = curl_standard_faked_splitfs(target,param)
+	if #splitfs==0 then return end
+
+	local fake, blob
+	if param.v.FAKE_HTTPS then
+		fake = "fake_tls"
+		blob = {"--blob="..fake..":@"..param.v.FAKE_HTTPS}
+	else
+		fake = "fake_default_tls"
+		blob = {}
+	end
+
+	local patblob, patp
+	if param.v.FAKED_PATTERN_HTTPS then
+		patp, patblob = ":pattern=faked_pat", {"--blob=faked_pat"..":@"..param.v.FAKED_PATTERN_HTTPS}
+	else
+		patp, patblob = "", {}
+	end
+
+	local function vary_(pre, fool, splitf, split, post)
+		local stratos={
+			{string.format("--lua-desync=fake:blob=%s:%s:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
+			{string.format("--lua-desync=fake:blob=0x00000000:%s:repeats=%s",fool,param.v.FAKE_REPEATS)},
+			{string.format("--lua-desync=fake:blob=0x00000000:%s:repeats=%s",fool,param.v.FAKE_REPEATS),
+			 string.format("--lua-desync=fake:blob=%s:%s:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
+			{string.format("--lua-desync=multisplit:blob=%s:%s:pos=2:nodrop:repeats=%s",fake,fool,param.v.FAKE_REPEATS)},
+			{string.format("--lua-desync=fake:blob=%s:%s:tls_mod=rnd,dupsid,padencap:repeats=%s",fake,fool,param.v.FAKE_REPEATS)}
+		}
+		local ok=false
+		for i,strato in ipairs(stratos) do
+			ok = strategy_curl_single_tester(target, working,
+			 array_append(blob,patblob,pre,PAYLOAD_FILTER[param.proto],strato,
+			  string.format("--lua-desync=%s:pos=%s",splitf,split),
+			  string.format("--lua-desync=%s:pos=%s%s:%s:repeats=%u",splitf,split,patp,fool,param.v.FAKE_REPEATS),
+
+			  post))
+			 or ok
+			if ok and target.scanlevel=="veryquick" then break end
+		end
+		return ok
+	end
+	local function vary(pre, fool, splitf, split, post)
+		local post_fixed = post or {}
+		local ok=false
+		ok = vary_(pre, fool, splitf, split, post_fixed) or ok
+		if ok and target.scanlevel=="veryquick" then return ok end
+		if string.find(fool,"tcp_md5",1,true) then
+			ok = vary_(pre, fool, splitf, split,
+			 array_append(post_fixed,"--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
+			 or ok
+		end
+		return ok
+	end
+
+	local splits = curl_standard_splits(target,param)
+	for n, wss in ipairs({{},WSSIZE_MOD}) do
+		local ok_any=false
+		for n,splitf in ipairs(splitfs) do
+			local ok=false
+			for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
+				for m,split in ipairs(splits) do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
+						ok = vary(wss,TTL_MOD[target.l3proto]..ttl,splitf,split,f) or ok
+						if ok and target.scanlevel~="force" then goto endttl end
+					end
+				end
+				if ok then break end
+			end
+::endttl::
+			ok_any = ok_any or ok
+
+			ok = false
+			for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
+				for m,split in ipairs(splits) do
+					ok = vary(wss,fooling,splitf,split) or ok
+					if target.scanlevel=="veryquick" and ok then goto endfool end
+				end
+			end
+::endfool::
+			ok_any = ok_any or ok
+
+			ok = false
+			for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
+				for m,split in ipairs(splits) do
+					for j,f in ipairs(curl_standard_ack1_drop(target)) do
+						ok = vary(wss,string.format("%s%u,%s",AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE),splitf,split,f) or ok
+						if ok and target.scanlevel~="force" then break end
+					end
+					if target.scanlevel=="veryquick" and ok then goto endauto end
+				end
+			end
+::endauto::
+			ok_any = ok_any or ok
+		end
+
+		if param.proto~="https_12" or param.v.NOTEST.WSSIZE or ok_any and target.scanlevel~="force" then
+			-- wssize is useful only for tls 1.2
+			break
+		end
+	end
+end
+local function curl_standard_fake_faked(target, working, param)
+	curl_standard_proto_fork(target, working, param, param.v.NOTEST.FAKE_FAKED_HTTP, param.v.NOTEST.FAKE_FAKED_HTTPS, curl_standard_fake_faked_http, curl_standard_fake_faked_https)
+end
+local function curl_standard_fake_hostfake(target, working, param)
+	if not (param.proto=="http" and not param.v.NOTEST.FAKE_HOSTFAKE_HTTP or
+		(param.proto=="https_12" or param.proto=="https_13") and not param.v.NOTEST.FAKE_HOSTFAKE_HTTPS)
+	then
+		return
+	end
+	print_script_name()
+	curl_standard_rt_init(param)
+
+	if param.skip["hostfake"] and target.scanlevel~="force" then
+		print(ANSI.GREEN.."skipped because hostfake succeeded alone"..ANSI.RESET)
+		return
+	end
+
+	local fake, blob
+	if param.proto=="http" then
+		if param.v.FAKE_HTTP then
+			fake = "fake_http"
+			blob = {"--blob="..fake..":@"..param.v.FAKE_HTTP}
+		else
+			fake = "fake_default_http"
+			blob = {}
+		end
+	else
+		if param.v.FAKE_HTTPS then
+			fake = "fake_tls"
+			blob = {"--blob="..fake..":@"..param.v.FAKE_HTTPS}
+		else
+			fake = "fake_default_tls"
+			blob = {}
+		end
+	end
+
+	local function vary_(pre, fool, post)
+		local host=param.v.HOSTFAKE and "host="..param.v.HOSTFAKE..":" or ""
+		local base=string.format("--lua-desync=hostfakesplit:%s%s:repeats=%s",host,fool,param.v.FAKE_REPEATS)
+		local fakos=string.format("--lua-desync=fake:blob=%s:%s:repeats=%u",fake,fool,param.v.FAKE_REPEATS)
+		local ok=false
+		for j,strato in ipairs(HOSTFAKE_MOD) do
+			ok = strategy_curl_single_tester(target, working, array_append(blob,pre,PAYLOAD_FILTER[param.proto],fakos,base..strato,post)) or ok
+			if ok and target.scanlevel=="veryquick" then break end
+		end
+		return ok
+	end
+	local function vary(pre, fool, post)
+		local post_fixed = post or {}
+		local ok=false
+		ok = vary_(pre, fool, post_fixed) or ok
+		if ok and target.scanlevel=="veryquick" then return ok end
+		if string.find(fool,"tcp_md5",1,true) then
+			ok = vary_(pre, fool,array_append(post_fixed,"--payload=empty","--out-range=<s1","--lua-desync=send:"..param.v.TCP_MD5))
+			 or ok
+		end
+		return ok
+	end
+
+	for n, wss in ipairs({{},WSSIZE_MOD}) do
+		local ok_any
+
+		local ok=false
+		for ttl=param.v.MIN_TTL,param.v.MAX_TTL do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
+				ok = vary(wss,TTL_MOD[target.l3proto]..ttl,f) or ok
+				if ok and target.scanlevel~="force" then break end
+			end
+			if ok then break end
+		end
+		ok_any = ok
+
+		ok = false
+		for i,fooling in ipairs(param.v.foolings_tcp[target.l3proto]) do
+			ok = vary(wss,fooling) or ok
+			if target.scanlevel=="veryquick" and ok then break end
+		end
+		ok_any = ok_any or ok
+
+		ok = false
+		for delta=param.v.MIN_AUTOTTL_DELTA,param.v.MAX_AUTOTTL_DELTA do
+			for j,f in ipairs(curl_standard_ack1_drop(target)) do
+				ok = vary(wss,string.format("%s%u,%s",AUTOTTL_MOD[target.l3proto],delta,param.v.AUTOTTL_RANGE),f) or ok
+				if ok and target.scanlevel~="force" then break end
+			end
+			if target.scanlevel=="veryquick" and ok then break end
+		end
+		ok_any = ok_any or ok
+
+		if ok_any and target.scanlevel~="force" and #wss==0 then
+			-- do not need more complex tests with hostfake
+			param.skip["hostfake"]=true
+		end
+		if param.proto~="https_12" or param.v.NOTEST.WSSIZE or ok_any and target.scanlevel~="force" then
+			-- wssize is useful only for tls 1.2
+			break
+		end
+	end
+end
+local function curl_standard_quic(target, working, param)
+	if param.proto~="http3" or param.v.NOTEST.QUIC then
+		return
+	end
+	print_script_name()
+
+	local fake, blob
+	if param.v.FAKE_QUIC then
+		fake = "fake_quic"
+		blob = {"--blob="..fake..":@"..param.v.FAKE_QUIC}
+	else
+		fake = "fake_default_quic"
+		blob = {}
+	end
+
+	local ok=false
+	for i,rep in ipairs{1,2,5,10,20} do
+		ok = strategy_curl_single_tester(target, working, array_append(blob,PAYLOAD_FILTER[param.proto],
+		  string.format("--lua-desync=fake:blob=%s:repeats=%u",fake,rep)
+		  )) or ok
+		if ok and target.scanlevel~="force" then break end
+	end
+
+	ok = false
+	for i,pos in ipairs{8,16,32,64} do
+		ok = strategy_curl_single_tester(target, working, array_append(PAYLOAD_FILTER[param.proto],
+		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos)
+		  )) or ok
+		if ok and target.scanlevel~="force" then break end
+	end
+
+	ok = false
+	for i,pos in ipairs{8,16,32,64} do
+		ok = strategy_curl_single_tester(target, working, array_append(blob,PAYLOAD_FILTER[param.proto],
+		  string.format("--lua-desync=fake:blob=%s:repeats=%u",fake,param.v.FAKE_REPEATS),
+		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos)
+		  )) or ok
+		if ok and target.scanlevel~="force" then break end
+	end
+end
 
 function strategy_curl_standard_tester(...)
 	curl_standard_http_basic(...)
@@ -1843,14 +2196,19 @@ function strategy_curl_standard_tester(...)
 	curl_standard_faked(...)
 	curl_standard_hostfake(...)
 	curl_standard_fake_multi(...)
+	curl_standard_fake_faked(...)
+	curl_standard_fake_hostfake(...)
+	curl_standard_quic(...)
 end
 
 -- standard test blockcheck compatible vars
 function blockcheck_standard_vars()
+	local v=blockcheck_vars() -- base vars
+
 	-- TESTS=BASIC_HTTP,HOSTFAKE_HTTP,FAKED_HTTPS - inclusion, disable others
 	-- NOTESTS=BASIC_HTTP,HOSTFAKE_HTTP,FAKED_HTTPS - exclusion
 	-- NOTEST_FAKED_HTTP=1 NOTEST_OOB_HTTPS=1 - exclusion, blockcheck2 compatible
-	local v={NOTEST={}}
+	v.NOTEST={}
 	local all_tests={
 		"BASIC_HTTP",
 		"MISC_HTTP", "MISC_HTTPS",
@@ -1869,13 +2227,15 @@ function blockcheck_standard_vars()
 	}
 	local s = os.getenv("TESTS")
 	if s then
+		s = string.upper(s)
 		local t = tokenize(s,"[^,%s]+")
 		for i,var in ipairs(all_tests) do
 			if not array_search(t,var) then v.NOTEST[var] = true end
 		end
 	end
-	local s = os.getenv("NOTESTS")
+	s = os.getenv("NOTESTS")
 	if s then
+		s = string.upper(s)
 		local t = tokenize(s,"[^,%s]+")
 		for i,var in ipairs(t) do
 			if array_search(all_tests,var) then v.NOTEST[var] = true end
@@ -1893,15 +2253,14 @@ function blockcheck_standard_vars()
 	v.AUTOTTL_RANGE=os.getenv("AUTOTTL_RANGE") or "3-20"
 	v.MULTIDISORDER=os.getenv("MULTIDISORDER") or "multidisorder"
 
+	local fool6="ip6_hopbyhop ip6_hopbyhop:ip6_hopbyhop2 ip6_destopt ip6_routing ip6_ah"
 	v.FAKE_REPEATS=tonumber(os.getenv("FAKE_REPEATS")) or 1
-
-	local FOOLINGS46_TCP=tokenize(os.getenv("FOOLINGS46_TCP") or "tcp_md5 badsum tcp_seq=-3000 tcp_seq=1000000 tcp_ack=-66000:tcp_ts_up tcp_ts=-1000 tcp_flags_unset=ACK tcp_flags_set=SYN")
-	local FOOLINGS6_TCP=tokenize(os.getenv("FOOLINGS6_TCP") or "ip6_hopbyhop ip6_hopbyhop:ip6_hopbyhop2 ip6_destopt ip6_routing ip6_ah")
-	v.foolings_tcp={[4] = FOOLINGS46_TCP, [6] = array_append(FOOLINGS46_TCP, FOOLINGS6_TCP)}
-
-	local FOOLINGS46_UDP=tokenize(os.getenv("FOOLINGS_UDP") or "badsum")
-	local FOOLINGS6_UDP=tokenize(os.getenv("FOOLINGS6_UDP")) or v.foolings_tcp[6]
-	v.foolings_udp={[4] = FOOLINGS46_UDP, [6] = array_append(FOOLINGS46_UDP, FOOLINGS6_UDP)}
+	local foolings_tcp=tokenize(os.getenv("FOOLINGS_TCP") or "tcp_md5 badsum tcp_seq=-3000 tcp_seq=1000000 tcp_ack=-66000:tcp_ts_up tcp_ts=-1000 tcp_flags_unset=ACK tcp_flags_set=SYN","[^,%s]+")
+	local foolings6_tcp=tokenize(os.getenv("FOOLINGS6_TCP") or fool6,"[^,%s]+")
+	v.foolings_tcp={[4] = foolings_tcp, [6] = array_append(foolings_tcp,foolings6_tcp)}
+	local foolings_udp=tokenize(os.getenv("FOOLINGS_UDP") or "badsum","[^,%s]+")
+	local foolings6_udp=tokenize(os.getenv("FOOLINGS6_UDP") or fool6,"[^,%s]+")
+	v.foolings_udp={[4] = foolings_udp, [6] = array_append(foolings_udp,foolings6_udp)}
 
 	-- OpenBSD can occupy 24 bytes in tcp options in SYN packet leaving no space for the md5 header. tcp_nop_del reqd
 	-- we dont support OpenBSD now in luacheck but copy blockcheck behavior
@@ -1922,33 +2281,33 @@ function blockcheck_standard_vars()
 	return v
 end
 
-function luacheck_blockcheck_standard(vars, standard_vars)
+function luacheck_blockcheck_standard(vars)
 	-- check engine requires full URLs, not blockcheck-compatible domain or domain/uri
 	local target_http_urls, target_https_urls = blockcheck_urls(vars.DOMAINS)
 
 	-- standard vars are standard test specific
 	local targets = {}
 	if vars.ENABLE_HTTP then
-		table.insert(targets, make_blockcheck_target(vars, target_http_urls, "tcp", nil, {proto="http", v=standard_vars}))
+		table.insert(targets, make_blockcheck_target(vars, target_http_urls, "tcp", nil, {proto="http", v=vars}))
 	end
 	if vars.ENABLE_HTTPS_TLS12 then
 		table.insert(targets, make_blockcheck_target(
-		  vars, target_https_urls, "tcp", array_append(TLS12_MOD, https_get_mod(vars)), {proto="https_12", v=standard_vars}))
+		  vars, target_https_urls, "tcp", array_append(TLS12_MOD, https_get_mod(vars)), {proto="https_12", v=vars}))
 	end
 	if vars.ENABLE_HTTPS_TLS13 then
 		table.insert(targets, make_blockcheck_target(
-		  vars, target_https_urls, "tcp", array_append(TLS13_MOD, https_get_mod(vars)), {proto="https_13", v=standard_vars}))
+		  vars, target_https_urls, "tcp", array_append(TLS13_MOD, https_get_mod(vars)), {proto="https_13", v=vars}))
 	end
 	if vars.ENABLE_HTTP3 then
 		table.insert(targets, make_blockcheck_target(
-		  vars, target_https_urls, "udp", array_append(HTTP3_MOD, https_get_mod(vars)), {proto="http3", v=standard_vars}))
+		  vars, target_https_urls, "udp", array_append(HTTP3_MOD, https_get_mod(vars)), {proto="http3", v=vars}))
 	end
 
 	test_and_report_curl_targets(targets, strategy_curl_standard_tester)
 end
 
 function luacheck_standard()
-	luacheck_blockcheck_standard(blockcheck_vars(), blockcheck_standard_vars())
+	luacheck_blockcheck_standard(blockcheck_standard_vars())
 end
 
 
@@ -1958,14 +2317,21 @@ end
 local noise = require "linenoise"
 
 -- ask something from terminal and throw error if they ctrl+C
-function linenoise(...)
-	local s = noise.linenoise(...)
-	if not s then
-		error(ANSI.RED.."CANCELLED"..ANSI.RESET)
+function linenoise(prompt)
+	if posix_unistd.isatty(1) then
+		local s = noise.linenoise(prompt)
+		if not s then
+			error(ANSI.RED.."CANCELLED"..ANSI.RESET)
+		end
+	else
+		-- stdout redirected. linenoise hangs. use simple input without arrows, page up/down, etc
+		io.write(prompt)
+		io.flush()
+		s = io.read()
 	end
 	return s
 end
--- def takes 0 or 1. function returns 0 or 1
+-- def and return are bools
 function ask_yes_no(prompt, def)
 	local input
 
@@ -1978,42 +2344,97 @@ function ask_yes_no(prompt, def)
 	else return false
 	end
 end
+-- user can input option number (1..#list) or in-list value or default value
+function ask_list(list, def)
+	local input,idx
+
+	for i,v in ipairs(list) do
+		print(i.." : "..v)
+	end
+	repeat
+		input = linenoise("your choice (default : "..(def or "")..") : ")
+		if input~="" then
+			idx = tonumber(input)
+			if not idx or idx<1 or idx>#list or idx~=math.floor(idx) then
+				idx = array_search(list,input)
+			end
+		end
+	until input=="" or input==def or idx
+
+	local choice = idx and list[idx] or def
+	if choice then
+		print("selected : "..choice)
+	end
+
+	return choice
+end
 -- ask standard blockcheck vars
 function blockcheck_vars_interactive(bvars)
-	local bvars = blockcheck_vars() -- load default from env
 	local input
 
 	print("specify domain(s) to test. multiple domains are space separated. URIs are supported (rutracker.org/forum/index.php)")
 	input = linenoise(string.format("domain(s) (default: %s) : ",table.concat(bvars.DOMAINS,' ')))
 	if input~="" then bvars.DOMAINS = tokenize(input) end
 
+	print()
 	repeat
 		input = linenoise("ip protocol version(s) - 4, 6 or 46 for both (default: "..table.concat(bvars.ipvs)..") : ")
 	until input=="" or input=='4' or input=='6' or input=='46'
 	if input~="" then bvars.ipvs = ipvs_tokenize(input) end
 
+	print()
 	bvars.ENABLE_HTTP = ask_yes_no("check http",bvars.ENABLE_HTTP)
 	bvars.ENABLE_HTTPS_TLS12 = ask_yes_no("check https tls 1.2",bvars.ENABLE_HTTPS_TLS12)
 	bvars.ENABLE_HTTPS_TLS13 = ask_yes_no("check https tls 1.3",bvars.ENABLE_HTTPS_TLS13)
 	bvars.ENABLE_HTTP3 = ask_yes_no("check http3 QUIC",bvars.ENABLE_HTTP3)
 
+	print()
 	print("sometimes ISPs use multiple DPIs or load balancing. bypass strategies may work unstable.")
 	repeat
 		input = linenoise("how many times to repeat each test (default: "..bvars.REPEATS..") : ")
 	until input=="" or tonumber(input)
 	if input~="" then bvars.REPEATS=tonumber(input) end
 
-	bvars.PARALLEL = ask_yes_no("parallel attempts", bvars.PARALLEL)
+	if bvars.REPEATS>1 then
+		bvars.PARALLEL = ask_yes_no("parallel attempts", bvars.PARALLEL)
+	end
+
+	print()
+	print("veryquick - same as quick, and also stop testing more variations of a strategy family once one already succeeds")
+	print("quick     - in multi-attempt mode skip further attempts after first failure. skip some test blocks.")
+	print("standard  - do investigation what works on your DPI")
+	print("force     - scan maximum despite of result")
+	bvars.SCANLEVEL = ask_list(SCANLEVELS,bvars.SCANLEVEL)
 
 	return bvars
 end
 
 function luacheck_example_interactive()
 	print()
-	luacheck_blockcheck_list(stratos_example(), blockcheck_vars_interactive())
+	luacheck_blockcheck_list(stratos_example(), blockcheck_vars_interactive(blockcheck_vars()))
 end
 
 function luacheck_standard_interactive()
 	print()
-	luacheck_blockcheck_standard(blockcheck_vars_interactive())
+	luacheck_blockcheck_standard(blockcheck_vars_interactive(blockcheck_standard_vars()))
 end
+
+
+-- SYSINFO
+
+local function print_sysinfo()
+	-- global once
+	if LUA_CHECKER_SYSINFO_PRINTED then return end
+	print("uname: "..UNAME)
+	print("ver: "..UNAME_ALL.version)
+	print("arch: "..UNAME_ALL.machine)
+	io.flush()
+	if posix_sys_stat.stat("/etc/os-release") then
+		process_execute_wait("grep",{"-e","^NAME=","-e","^VERSION=","/etc/os-release"},nil,PROCESS_STD_CLOSE)
+	end
+	process_execute_wait(CHECKER.CURL,{"--version"})
+
+	LUA_CHECKER_SYSINFO_PRINTED=true
+end
+
+if not os.getenv("NO_SYSINFO") then print() ; print_sysinfo() end
