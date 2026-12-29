@@ -5,6 +5,9 @@ EXEDIR="$(cd "$EXEDIR"; pwd)"
 ZAPRET_BASE=${ZAPRET_BASE:-"$EXEDIR"}
 UNAME=$(uname)
 
+. "$ZAPRET_BASE/common/base.sh"
+. "$ZAPRET_BASE/common/elevate.sh"
+
 case "$UNAME" in
 	Linux)
 		PKTWS="${ZAPRET_BASE}/nfq2/nfqws2"
@@ -23,5 +26,7 @@ esac
 
 TEST=${TEST:-standard}
 [ "$BATCH" = 1 ] || TEST=${TEST}_interactive
+
+[ "$UNAME" != CYGWIN ] && require_root
 
 "$PKTWS" --interpreter --lua-init=@"${ZAPRET_BASE}/lua/zapret-lib.lua" --lua-init=@"${ZAPRET_BASE}/lua/zapret-checker.lua" --lua-init="luacheck_$TEST()"
