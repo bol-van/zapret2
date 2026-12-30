@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <syslog.h>
 #include <errno.h>
+#include <unistd.h>
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif

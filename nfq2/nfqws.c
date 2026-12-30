@@ -288,6 +288,31 @@ quit:
 	DLOG_CONDUP("quit requested\n");
 }
 
+static void notify_ready(void)
+{
+#ifdef USE_SYSTEMD
+	int r = sd_notify(0, "READY=1");
+	if (r < 0)
+		DLOG_ERR("sd_notify: %s\n", strerror(-r));
+#endif
+	if (params.ready_fd)
+	{
+		char s[32];
+		ssize_t wr=write(params.ready_fd,s,snprintf(s,sizeof(s),"%jd\n",(intmax_t)getpid()));
+		if (wr<0)
+		{
+			DLOG_PERROR("signal_ready");
+			return;
+		}
+		else if (wr==0)
+		{
+			DLOG_ERR("could not write ready signal\n");
+			return;
+		}
+		close(params.ready_fd);
+		params.ready_fd = 0;
+	}
+}
 
 #ifdef __linux__
 
@@ -446,14 +471,6 @@ exiterr:
 	return false;
 }
 
-static void notify_ready(void)
-{
-#ifdef USE_SYSTEMD
-	int r = sd_notify(0, "READY=1");
-	if (r < 0)
-		DLOG_ERR("sd_notify: %s\n", strerror(-r));
-#endif
-}
 
 // extra space for netlink headers
 #define NFQ_MAX_RECV_SIZE (RECONSTRUCT_MAX_SIZE+4096)
@@ -739,6 +756,7 @@ static int dvt_main(void)
 	{
 		if (params.daemon) daemonize();
 		if (!write_pidfile(&Fpid)) goto exiterr;
+		notify_ready();
 	}
 
 	if (!lua_init())
@@ -751,12 +769,16 @@ static int dvt_main(void)
 		NoInterceptLoop();
 		if (!params.no_sandbox) DLOG_CONDUP("no intercept quit\n");
 		goto exitok;
-	} else if (params.no_sandbox) // safety check
+	}
+	else if (params.no_sandbox) // safety check
+	{
 		goto exitok;
+	}
 
 	if (params.daemon) daemonize();
 	if (!write_pidfile(&Fpid)) goto exiterr;
 
+	notify_ready();
 	for (bt=bt_next=0;;)
 	{
 		if (bQuit)
@@ -974,12 +996,17 @@ static int win_main(void)
 
 		if (!params.intercept)
 		{
+			notify_ready();
 			NoInterceptLoop();
 			if (!params.no_sandbox) DLOG_CONDUP("no intercept quit\n");
 			goto ex;
 		}
 		else if (params.no_sandbox) // safety check
+		{
 			goto ex;
+		}
+
+		notify_ready();
 
 		bt_next = 0;
 		for (id = 0;;)
@@ -2057,6 +2084,7 @@ enum opt_indices {
 	IDX_DAEMON,
 	IDX_CHDIR,
 	IDX_PIDFILE,
+	IDX_READY_FD,
 #ifndef __CYGWIN__
 	IDX_USER,
 	IDX_UID,
@@ -2179,6 +2207,7 @@ static const struct option long_options[] = {
 	[IDX_DAEMON] = {"daemon", no_argument, 0, 0},
 	[IDX_CHDIR] = {"chdir", optional_argument, 0, 0},
 	[IDX_PIDFILE] = {"pidfile", required_argument, 0, 0},
+	[IDX_READY_FD] = {"ready-fd", required_argument, 0, 0},
 #ifndef __CYGWIN__
 	[IDX_USER] = {"user", required_argument, 0, 0},
 	[IDX_UID] = {"uid", required_argument, 0, 0},
@@ -2533,6 +2562,9 @@ int main(int argc, char **argv)
 				DLOG_ERR("bad file '%s'\n",optarg);
 				exit_clean(1);
 			}
+			break;
+		case IDX_READY_FD:
+			params.ready_fd = atoi(optarg);
 			break;
 #ifndef __CYGWIN__
 		case IDX_USER:

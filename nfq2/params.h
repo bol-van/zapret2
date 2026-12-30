@@ -187,6 +187,7 @@ struct params_s
 	int gid_count;
 #endif
 	char pidfile[PATH_MAX];
+	int ready_fd;
 
 	char hostlist_auto_debuglog[PATH_MAX];
 

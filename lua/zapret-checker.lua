@@ -26,44 +26,45 @@ unfix: reg delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File 
 
 ]]
 
--- overridable config than remains unchanged during all tests
-CHECKER = {
-	-- pktws bringup wait in sec. on fast systems can be decreased to something like 0.01-0.02
-	PKTWS_WAIT=tonumber(os.getenv("PKTWS_WAIT")) or 0.1,
-	PKTWS_UID=os.getenv("PKTWS_UID") or "1:3003",
+if not CHECKER then -- once
+	-- overridable config than remains unchanged during all tests
+	CHECKER = {
+		-- pktws bringup wait in sec. on fast systems can be decreased to something like 0.01-0.02
+		PKTWS_UID=os.getenv("PKTWS_UID") or "1:3003",
 
-	QNUM=os.getenv("QNUM") or (50000 + getpid()%14000),
-	DESYNC_MARK=tonumber(os.getenv("DESYNC_MARK")) or 0x10000000,
-	NFT_TABLE="luacheck-"..getpid(),
+		QNUM=os.getenv("QNUM") or (50000 + getpid()%14000),
+		DESYNC_MARK=tonumber(os.getenv("DESYNC_MARK")) or 0x10000000,
+		NFT_TABLE="luacheck-"..getpid(),
 
-	IPFW_RULE_NUM=os.getenv("IPFW_RULE_NUM") or (1000+getpid()%14000),
-	IPFW_DIVERT_PORT=os.getenv("IPFW_DIVERT_PORT") or (50000 + getpid()%14000),
+		IPFW_RULE_NUM=os.getenv("IPFW_RULE_NUM") or (1000+getpid()%14000),
+		IPFW_DIVERT_PORT=os.getenv("IPFW_DIVERT_PORT") or (50000 + getpid()%14000),
 
-	USER_AGENT=os.getenv("USER_AGENT") or "Mozilla",
-	CURL_CMD=os.getenv("CURL_CMD")=="1",
-	CURL=os.getenv("CURL") or "curl",
-	-- in sec
-	CURL_MAX_TIME=os.getenv("CURL_MAX_TIME") or "1.5",
-	CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {},
+		USER_AGENT=os.getenv("USER_AGENT") or "Mozilla",
+		CURL_CMD=os.getenv("CURL_CMD")=="1",
+		CURL=os.getenv("CURL") or "curl",
+		-- in sec
+		CURL_MAX_TIME=os.getenv("CURL_MAX_TIME") or "1.5",
+		CURL_OPT=tokenize(os.getenv("CURL_OPT")) or {},
 
-	SIMULATE=os.getenv("SIMULATE")=="1",
-	SIM_SUCCESS_RATE=tonumber(os.getenv("SIM_SUCCESS_RATE")) or 10
-}
+		SIMULATE=os.getenv("SIMULATE")=="1",
+		SIM_SUCCESS_RATE=tonumber(os.getenv("SIM_SUCCESS_RATE")) or 10
+	}
+end
 
 local posix_sys_wait = require "posix.sys.wait"
 local posix_sys_stat = require "posix.sys.stat"
 local posix_unistd = require "posix.unistd"
+local posix_fcntl = require "posix.fcntl"
 local posix_stdio = require "posix.stdio"
 local posix_stdlib = require "posix.stdlib"
 local posix_libgen = require "posix.libgen"
-local posix_time = require "posix.time"
 local posix_signal = require "posix.signal"
 local posix_glob = require "posix.glob"
 local posix_termio = require "posix.termio"
 
-local ANSI
-local function color_init()
-	ANSI = {
+if not CHECKER_ANSI then
+	-- global var
+	CHECKER_ANSI = {
 		RESET="\27[0m",
 		BOLD="\27[1m", UL="\27[4m", BOLD_UL="\27[1;4m",
 		BLACK="\27[0;30m", BLACK_BOLD="\27[1;30m", BLACK_UL="\27[4;30m",
@@ -81,8 +82,6 @@ local function color_init()
 		end
 	end
 end
-
-color_init()
 
 -- lua exit guard timer. if something goes wrong it fill not let pktws run in the background indefinitely
 local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
@@ -113,7 +112,7 @@ local function prepare()
 	if zapret_base then
 		zapret_base=posix_stdlib.realpath(zapret_base)
 		if not zapret_base then
-			error(ANSI.RED.."ZAPRET_BASE not found"..ANSI.RESET)
+			error(CHECKER_ANSI.RED.."ZAPRET_BASE not found"..CHECKER_ANSI.RESET)
 		end
 		LUADIR=posix_stdlib.realpath(LUADIR or (zapret_base.."/lua"))
 		MDIG=posix_stdlib.realpath(MDIG or (zapret_base.."/mdig/mdig"))
@@ -145,10 +144,10 @@ local function prepare()
 		end
 	end
 	if not MDIG then
-		error(ANSI.RED.."mdig not found"..ANSI.RESET)
+		error(CHECKER_ANSI.RED.."mdig not found"..CHECKER_ANSI.RESET)
 	end
 	if not LUADIR then
-		error(ANSI.RED.."LUADIR not found"..ANSI.RESET)
+		error(CHECKER_ANSI.RED.."LUADIR not found"..CHECKER_ANSI.RESET)
 	end
 
 	LUABASE={'--lua-init=@'..LUADIR..'/zapret-lib.lua', '--lua-init=@'..LUADIR..'/zapret-antidpi.lua'}
@@ -542,7 +541,19 @@ local function do_pktws(arg)
 	if CHECKER.SIMULATE then
 		return {pid=0}
 	end
-	return process_execute(os.getenv('EXE'), arg, PROCESS_STD_CLOSE)
+
+	local ready_r,ready_w,err = posix_unistd.pipe()
+	if not ready_r then
+		return {errmsg = ready_w, errcode = err}
+	end
+	posix_fcntl.fcntl(ready_r, posix_fcntl.F_SETFD, posix_fcntl.FD_CLOEXEC)
+	local p = process_execute(os.getenv('EXE'), array_append("--ready-fd="..ready_w,arg), PROCESS_STD_CLOSE)
+	posix_unistd.close(ready_w)
+	if p.pid then
+		posix_unistd.read(ready_r,32)
+	end
+	posix_unistd.close(ready_r)
+	return p
 end
 
 -- run pktws in any supported os
@@ -556,7 +567,7 @@ local function do_os_pktws(arg)
 	elseif UNAME=="FreeBSD" or UNAME=="OpenBSD" then
 		allarg = {"--port="..CHECKER.IPFW_DIVERT_PORT, "--uid="..CHECKER.PKTWS_UID}
 	else
-		error(ANSI.RED.."unsupported os"..ANSI.RESET)
+		error(CHECKER_ANSI.RED.."unsupported os"..CHECKER_ANSI.RESET)
 	end
 
 	allarg = array_append(allarg, LUABASE, GUARDED, arg)
@@ -569,9 +580,6 @@ function pktws_up(arg)
 	if not p.pid then
 		return p
 	end
-	local int_part, frac_part = math.modf(CHECKER.PKTWS_WAIT)
-	posix_time.nanosleep({tv_sec=int_part,tv_nsec=frac_part*1000000000}) -- give it some time to initialize
-
 	local pid,r2,r3 = posix_sys_wait.wait(p.pid, posix_sys_wait.WNOHANG)
 	if not pid then
 		return {errcode=r3, errmsg = r2}
@@ -697,7 +705,7 @@ local function pktws_prepare(l3proto, l4proto, port, ips)
 	elseif UNAME=="FreeBSD" then
 		return ipfw_scheme(l3proto, l4proto, port, ips)
 	else
-		error(ANSI.RED.."unsupported os"..ANSI.RESET)
+		error(CHECKER_ANSI.RED.."unsupported os"..CHECKER_ANSI.RESET)
 	end
 	return true
 end
@@ -713,12 +721,12 @@ end
 
 local function curl_test_print_result(res)
 	if not res then
-		print(ANSI.RED.."ERROR"..ANSI.RESET)
+		print(CHECKER_ANSI.RED.."ERROR"..CHECKER_ANSI.RESET)
 	elseif res.errcode then
-		print(ANSI.RED.."ERROR"..ANSI.RESET.." : "..res.errcode.." : "..res.errmsg)
+		print(CHECKER_ANSI.RED.."ERROR"..CHECKER_ANSI.RESET.." : "..res.errcode.." : "..res.errmsg)
 	else
 		if res.available then
-			print(ANSI.GREEN.."!!!!! AVAILABLE !!!!!"..ANSI.RESET..(res.stderr~="" and ("\n"..res.stderr) or ""))
+			print(CHECKER_ANSI.GREEN.."!!!!! AVAILABLE !!!!!"..CHECKER_ANSI.RESET..(res.stderr~="" and ("\n"..res.stderr) or ""))
 		elseif res.dpi_redirect then
 			print("UNAVAILABLE : suspicious redirection "..res.http_code.." to : "..res.redirect_location)
 		else
@@ -762,7 +770,7 @@ function strategy_curl_single_tester(target, working, strategy)
 
 	if CHECKER.SIMULATE then
 		available = math.random(0,99)<CHECKER.SIM_SUCCESS_RATE
-		print(available and ANSI.GREEN.."SIM SUCCESS"..ANSI.RESET or ANSI.RED.."SIM FAILED"..ANSI.RESET)
+		print(available and CHECKER_ANSI.GREEN.."SIM SUCCESS"..CHECKER_ANSI.RESET or CHECKER_ANSI.RED.."SIM FAILED"..CHECKER_ANSI.RESET)
 		goto ret
 	end
 
@@ -772,7 +780,7 @@ function strategy_curl_single_tester(target, working, strategy)
 	if strategy and #strategy>0 then
 		pktws = pktws_up(strategy)
 		if not pktws.pid then
-			print(ANSI.RED.."pktws error"..ANSI.RESET.." : "..pktws.errcode.." : "..pktws.errmsg)
+			print(CHECKER_ANSI.RED.."pktws error"..CHECKER_ANSI.RESET.." : "..pktws.errcode.." : "..pktws.errmsg)
 			return false
 		end
 	end
@@ -809,7 +817,7 @@ function strategy_curl_single_tester(target, working, strategy)
 	end
 	pktws_down(pktws)
 	if target.repeats>1 then
-		print(available and ANSI.GREEN.."!!!!! AVAILABLE !!!!!"..ANSI.RESET or "UNAVAILABLE")
+		print(available and CHECKER_ANSI.GREEN.."!!!!! AVAILABLE !!!!!"..CHECKER_ANSI.RESET or "UNAVAILABLE")
 	end
 
 ::ret::
@@ -845,7 +853,7 @@ local function strategy_curl_tester_unprotected(target, tester)
 				end
 
 				if not pktws_prepare(l3proto,target.l4proto,curl_target.port,curl_target.ips) then
-					print(ANSI.RED.."could not prepare firewall redirection"..ANSI.RESET.." for ipv"..l3proto.." "..target.l4proto.." "..url)
+					print(CHECKER_ANSI.RED.."could not prepare firewall redirection"..CHECKER_ANSI.RESET.." for ipv"..l3proto.." "..target.l4proto.." "..url)
 					goto next_url
 				end
 
@@ -856,7 +864,7 @@ local function strategy_curl_tester_unprotected(target, tester)
 
 				pktws_unprepare()
 			else
-				print(ANSI.RED.."could not prepare test"..ANSI.RESET.." for '"..url.."' : "..errcode.." : "..errmsg)
+				print(CHECKER_ANSI.RED.."could not prepare test"..CHECKER_ANSI.RESET.." for '"..url.."' : "..errcode.." : "..errmsg)
 			end
 ::next_url::
 			print()
@@ -888,7 +896,7 @@ local function luacheck(func,...)
 		if not bres then
 			local errmsg = ...
 			cleanup()
-			error(ANSI.RED..errmsg..ANSI.RESET) -- throw error again and invoke pktws standard lua error kill
+			error(CHECKER_ANSI.RED..errmsg..CHECKER_ANSI.RESET) -- throw error again and invoke pktws standard lua error kill
 		end
 		return ...
 	end
@@ -973,7 +981,7 @@ function test_and_report_curl_targets(...)
 	print()
 	local working = test_curl_targets(...)
 	-- now report what worked. output is sorted by domain,url,l3proto,p4proto
-	print("\n* "..ANSI.BOLD.."SUMMARY"..ANSI.RESET.."\n")
+	print("\n* "..CHECKER_ANSI.BOLD.."SUMMARY"..CHECKER_ANSI.RESET.."\n")
 	strategy_curl_report_result(working)
 end
 
@@ -1007,7 +1015,7 @@ end
 function print_script_name(level)
 	local s = name or debug.getinfo(level or 2, "n").name
 	if s then
-		print (ANSI.YELLOW.."* script"..ANSI.RESET.." : "..s)
+		print (CHECKER_ANSI.YELLOW.."* script"..CHECKER_ANSI.RESET.." : "..s)
 	end
 end
 
@@ -1523,13 +1531,13 @@ local function curl_standard_faked_splitfs(target,param)
 	if not param.skip["multisplit"] or target.scanlevel=="force" then
 		table.insert(splitfs,"fakedsplit")
 	else
-		print(ANSI.GREEN.."skipped fakedsplit because multisplit succeeded"..ANSI.RESET)
+		print(CHECKER_ANSI.GREEN.."skipped fakedsplit because multisplit succeeded"..CHECKER_ANSI.RESET)
 	end
 	-- do not test fakeddisorder if multidisorder works
 	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then
 		table.insert(splitfs,"fakeddisorder")
 	else
-		print(ANSI.GREEN.."skipped fakeddisorder because multidisorder succeeded"..ANSI.RESET)
+		print(CHECKER_ANSI.GREEN.."skipped fakeddisorder because multidisorder succeeded"..CHECKER_ANSI.RESET)
 	end
 	return splitfs
 end
@@ -1691,13 +1699,13 @@ local function curl_standard_multi_splitfs(target,param)
 	if not param.skip["multisplit"] or target.scanlevel=="force" then
 		table.insert(splitfs,"multisplit")
 	else
-		print(ANSI.GREEN.."skipped tests with multisplit because multisplit alone succeeded"..ANSI.RESET)
+		print(CHECKER_ANSI.GREEN.."skipped tests with multisplit because multisplit alone succeeded"..CHECKER_ANSI.RESET)
 	end
 	-- do not test fakeddisorder if multidisorder works
 	if not param.skip[param.v.MULTIDISORDER] or target.scanlevel=="force" then
 		table.insert(splitfs,param.v.MULTIDISORDER)
 	else
-		print(ANSI.GREEN.."skipped tests with "..param.v.MULTIDISORDER.." because "..param.v.MULTIDISORDER.." alone succeeded"..ANSI.RESET)
+		print(CHECKER_ANSI.GREEN.."skipped tests with "..param.v.MULTIDISORDER.." because "..param.v.MULTIDISORDER.." alone succeeded"..CHECKER_ANSI.RESET)
 	end
 	return splitfs
 end
@@ -2077,7 +2085,7 @@ local function curl_standard_fake_hostfake(target, working, param)
 	curl_standard_rt_init(param)
 
 	if param.skip["hostfake"] and target.scanlevel~="force" then
-		print(ANSI.GREEN.."skipped because hostfake succeeded alone"..ANSI.RESET)
+		print(CHECKER_ANSI.GREEN.."skipped because hostfake succeeded alone"..CHECKER_ANSI.RESET)
 		return
 	end
 
@@ -2345,7 +2353,7 @@ function linenoise(prompt)
 		s = io.read()
 	end
 	if not s then
-		error(ANSI.RED.."CANCELLED"..ANSI.RESET)
+		error(CHECKER_ANSI.RED.."CANCELLED"..CHECKER_ANSI.RESET)
 	end
 	return s
 end

@@ -723,6 +723,7 @@ nfqws2 использует стандартный парсер getopt_long_only
  --daemon                                               ; отключиться от консоли (демонизироваться)
  --chdir[=path]                                         ; сменить текущую директорию. если нет path, выбирается путь исполняемого файла - EXEDIR
  --pidfile=<filename>                                   ; запись PID в файл
+ --ready-fd=<int>                                       ; fd пайпа, куда после инициализации будет записан pid + "\n"
  --ctrack-timeouts=S:E:F[:U]                            ; таймауты conntrack для стадий tcp SYN, ESTABLISHED, FIN и для udp
  --ctrack-disable=[0|1]                                 ; 1 отключает conntrack
  --payload-disable=[type[,type]]                        ; отключить распознавание указанных типов пейлоадов. без аргумента - отключить все.
