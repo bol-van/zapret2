@@ -158,7 +158,7 @@ select_mode_group()
 	# $4 - validator func
 	# $5 - validator func param var
 
-	local enabled var v edited bad Y param
+	local enabled var edited bad Y param
 
 	echo
 	ask_yes_no_var $1 "$2"
@@ -372,7 +372,6 @@ copy_openwrt()
 {
 	local ARCH="$(get_bin_arch)"
 	local BINDIR="$1/binaries/$ARCH"
-	local file
 
 	[ -d "$2" ] || mkdir -p "$2"
 
