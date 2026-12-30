@@ -25,6 +25,9 @@
 
 #include "_helpers.c"
 
+// override
+#define HAVE_TERMIOS_H 1
+
 
 #if HAVE_TERMIOS_H
 /***

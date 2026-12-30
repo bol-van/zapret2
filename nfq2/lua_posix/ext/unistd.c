@@ -519,7 +519,7 @@ Pgetcwd(lua_State *L)
 	checknargs(L, 0);
 	if (r != NULL)
         lua_pushstring(L, r);
-    free(r);
+	free(r);
 #else
 	long size = pathconf(".", _PC_PATH_MAX);
 	void *ud;
