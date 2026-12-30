@@ -60,6 +60,29 @@ local posix_time = require "posix.time"
 local posix_signal = require "posix.signal"
 local posix_glob = require "posix.glob"
 
+local ANSI
+local function color_init()
+	ANSI = {
+		RESET="\27[0m",
+		BOLD="\27[1m", UL="\27[4m", BOLD_UL="\27[1;4m",
+		BLACK="\27[0;30m", BLACK_BOLD="\27[1;30m", BLACK_UL="\27[4;30m",
+		RED="\27[0;31m", RED_BOLD="\27[1;31m", RED_UL="\27[4;31m",
+		GREEN="\27[0;32m", GREEN_BOLD="\27[1;32m", GREEN_UL="\27[4;32m",
+		YELLOW="\27[0;33m", YELLOW_BOLD="\27[1;33m", YELLOW_UL="\27[4;33m",
+		BLUE="\27[0;34m", BLUE_BOLD="\27[1;34m", BLUE_UL="\27[4;34m",
+		MAGENTA="\27[0;35m", MAGENTA_BOLD="\27[1;35m", MAGENTA_UL="\27[4;35m",
+		CYAN="\27[0;36m", CYAN_BOLD="\27[1;36m", CYAN_UL="\27[4;36m", 
+		WHITE="\27[0;37m", WHITE_BOLD="\27[1;37m", WHITE_UL="\27[4;37m"
+	}
+	if os.getenv("NO_COLOR") then
+		for k,v in pairs(ANSI) do
+			ANSI[k]=""
+		end
+	end
+end
+
+color_init()
+
 -- lua exit guard timer. if something goes wrong it fill not let pktws run in the background indefinitely
 local GUARDED="--lua-init=timer_set('exit_guard',function(name,data) io.stderr:write('exit_guard\\n'); os.exit(3000); end,20000,true)"
 local MDIG = os.getenv("MDIG")
@@ -131,29 +154,6 @@ local function prepare()
 end
 
 prepare()
-
-local ANSI
-local function color_init()
-	ANSI = {
-		RESET="\27[0m",
-		BOLD="\27[1m", UL="\27[4m", BOLD_UL="\27[1;4m",
-		BLACK="\27[0;30m", BLACK_BOLD="\27[1;30m", BLACK_UL="\27[4;30m",
-		RED="\27[0;31m", RED_BOLD="\27[1;31m", RED_UL="\27[4;31m",
-		GREEN="\27[0;32m", GREEN_BOLD="\27[1;32m", GREEN_UL="\27[4;32m",
-		YELLOW="\27[0;33m", YELLOW_BOLD="\27[1;33m", YELLOW_UL="\27[4;33m",
-		BLUE="\27[0;34m", BLUE_BOLD="\27[1;34m", BLUE_UL="\27[4;34m",
-		MAGENTA="\27[0;35m", MAGENTA_BOLD="\27[1;35m", MAGENTA_UL="\27[4;35m",
-		CYAN="\27[0;36m", CYAN_BOLD="\27[1;36m", CYAN_UL="\27[4;36m", 
-		WHITE="\27[0;37m", WHITE_BOLD="\27[1;37m", WHITE_UL="\27[4;37m"
-	}
-	if os.getenv("NO_COLOR") then
-		for k,v in pairs(ANSI) do
-			ANSI[k]=""
-		end
-	end
-end
-
-color_init()
 
 
 function process_wait_all()
@@ -1034,11 +1034,11 @@ local PAYLOAD_FILTER={
 	http="--payload=http_req",
 	https_12="--payload=tls_client_hello",
 	https_13="--payload=tls_client_hello",
-	http3="--payload=quic_initial"}
+	http3="--payload=quic_initial"
+}
 
 
 -- BLOCKCHECK CUSTOM
-
 
 -- simple linear strategy list tester (same as custom in blockcheck2)
 -- takes strategy array
@@ -1115,6 +1115,23 @@ end
 
 -- BLOCKCHECK STANDARD
 
+local STD_ALL_TESTS={
+	"basic_http",
+	"misc_http", "misc_https",
+	"oob_http", "oob_https",
+	"multi_http", "multi_https",
+	"seqovl_http", "seqovl_https",
+	"syndata_http", "syndata_https",
+	"fake_http", "fake_https",
+	"faked_http", "faked_https",
+	"hostfake_http", "hostfake_https",
+	"fake_multi_http", "fake_multi_https",
+	"fake_faked_http", "fake_faked_https",
+	"fake_hostfake_http", "fake_hostfake_https",
+	"quic",
+	"wssize"
+}
+
 local function curl_standard_rt_init(param)
 	if not param.skip then param.skip={} end
 end
@@ -1150,7 +1167,7 @@ local function curl_standard_ack1_drop(target)
 	 or {{},{"--payload=empty","--out-range=s1<d1","--lua-desync=pktmod:"..TTL_MOD[target.l3proto].."1"}}
 end
 
-local function curl_standard_http_basic(target, working, param)
+local function curl_standard_basic_http(target, working, param)
 	if param.proto~="http" or param.v.NOTEST.BASIC_HTTP then return end
 	print_script_name()
 
@@ -2187,7 +2204,7 @@ local function curl_standard_quic(target, working, param)
 end
 
 function strategy_curl_standard_tester(...)
-	curl_standard_http_basic(...)
+	curl_standard_basic_http(...)
 	curl_standard_misc(...)
 	curl_standard_oob(...)
 	curl_standard_multi(...)
@@ -2201,50 +2218,42 @@ function strategy_curl_standard_tester(...)
 	curl_standard_quic(...)
 end
 
--- standard test blockcheck compatible vars
-function blockcheck_standard_vars()
-	local v=blockcheck_vars() -- base vars
-
+local function blockcheck_standard_notest(v, tests)
 	-- TESTS=BASIC_HTTP,HOSTFAKE_HTTP,FAKED_HTTPS - inclusion, disable others
 	-- NOTESTS=BASIC_HTTP,HOSTFAKE_HTTP,FAKED_HTTPS - exclusion
 	-- NOTEST_FAKED_HTTP=1 NOTEST_OOB_HTTPS=1 - exclusion, blockcheck2 compatible
 	v.NOTEST={}
-	local all_tests={
-		"BASIC_HTTP",
-		"MISC_HTTP", "MISC_HTTPS",
-		"OOB_HTTP", "OOB_HTTPS",
-		"MULTI_HTTP", "MULTI_HTTPS",
-		"SEQOVL_HTTP", "SEQOVL_HTTPS",
-		"SYNDATA_HTTP", "SYNDATA_HTTPS",
-		"FAKE_HTTP", "FAKE_HTTPS",
-		"FAKED_HTTP", "FAKED_HTTPS",
-		"HOSTFAKE_HTTP", "HOSTFAKE_HTTPS",
-		"FAKE_MULTI_HTTP", "FAKE_MULTI_HTTPS",
-		"FAKE_FAKED_HTTP", "FAKE_FAKED_HTTPS",
-		"FAKE_HOSTFAKE_HTTP", "FAKE_HOSTFAKE_HTTPS",
-		"QUIC",
-		"WSSIZE"
-	}
 	local s = os.getenv("TESTS")
-	if s then
-		s = string.upper(s)
-		local t = tokenize(s,"[^,%s]+")
-		for i,var in ipairs(all_tests) do
-			if not array_search(t,var) then v.NOTEST[var] = true end
+	local t
+	if tests then
+		t = tests
+	elseif s then
+		t = tokenize(string.lower(s),"[^,%s]+")
+	end
+	if t then
+		for i,var in ipairs(STD_ALL_TESTS) do
+			if not array_search(t,var) then v.NOTEST[string.upper(var)] = true end
 		end
 	end
 	s = os.getenv("NOTESTS")
 	if s then
-		s = string.upper(s)
+		s = string.lower(s)
 		local t = tokenize(s,"[^,%s]+")
 		for i,var in ipairs(t) do
-			if array_search(all_tests,var) then v.NOTEST[var] = true end
+			if array_search(STD_ALL_TESTS,var) then v.NOTEST[string.upper(var)] = true end
 		end
 	end
 	-- blockcheck2 compatible NOTEST_*
-	for i,var in ipairs(all_tests) do
-		if os.getenv("NOTEST_"..var)=="1" then v.NOTEST[var] = true end
+	for i,var in ipairs(STD_ALL_TESTS) do
+		if os.getenv("NOTEST_"..string.upper(var))=="1" then v.NOTEST[string.upper(var)] = true end
 	end
+end
+
+-- standard test blockcheck compatible vars
+function blockcheck_standard_vars()
+	local v=blockcheck_vars() -- base vars
+
+	blockcheck_standard_notest(v)
 
 	v.MIN_TTL=tonumber(os.getenv("MIN_TTL")) or 1
 	v.MAX_TTL=tonumber(os.getenv("MAX_TTL")) or 12
@@ -2369,6 +2378,34 @@ function ask_list(list, def)
 
 	return choice
 end
+-- user can input multiple space separated values or indexes
+function ask_list_multi(list, def)
+	local input,idx,choices
+
+	for i,v in ipairs(list) do
+		print(i.." : "..v)
+	end
+	repeat
+::again::
+		choices={}
+		input = linenoise("your choice (multiple choices space separated, default : "..(def or "")..") : ")
+		local inputs = tokenize(input)
+		for i,v in ipairs(inputs) do
+			idx = tonumber(v)
+			if not idx or idx<1 or idx>#list or idx~=math.floor(idx) then
+				idx = array_search(list,v)
+			end
+			if not idx then goto again end
+			table.insert(choices,list[idx])
+		end
+		if #choices==0 then
+			table.insert(choices,def)
+		end
+	until #choices>0
+
+	print("selected : "..table.concat(choices," "))
+	return choices
+end
 -- ask standard blockcheck vars
 function blockcheck_vars_interactive(bvars)
 	local input
@@ -2407,6 +2444,17 @@ function blockcheck_vars_interactive(bvars)
 	print("force     - scan maximum despite of result")
 	bvars.SCANLEVEL = ask_list(SCANLEVELS,bvars.SCANLEVEL)
 
+	print()
+	print("select tests")
+	local tests={"all"}
+	for i,test in ipairs(STD_ALL_TESTS) do
+		if not bvars.NOTEST[string.upper(test)] then
+			table.insert(tests,test)
+		end
+	end
+	local tests_selected = ask_list_multi(tests,"all")
+	blockcheck_standard_notest(bvars,not array_search(tests_selected,"all") and tests_selected or nil)
+
 	return bvars
 end
 
@@ -2426,7 +2474,11 @@ end
 local function print_sysinfo()
 	-- global once
 	if LUA_CHECKER_SYSINFO_PRINTED then return end
-	print("uname: "..UNAME)
+
+	print()
+	print("luacheck")
+	print("uname: "..UNAME_ALL.sysname)
+	print("release: "..UNAME_ALL.release)
 	print("ver: "..UNAME_ALL.version)
 	print("arch: "..UNAME_ALL.machine)
 	io.flush()
@@ -2434,8 +2486,11 @@ local function print_sysinfo()
 		process_execute_wait("grep",{"-e","^NAME=","-e","^VERSION=","/etc/os-release"},nil,PROCESS_STD_CLOSE)
 	end
 	process_execute_wait(CHECKER.CURL,{"--version"})
+	if UNAME=="CYGWIN" then
+		process_execute_wait("cmd",{"/c","ver"})
+	end
 
 	LUA_CHECKER_SYSINFO_PRINTED=true
 end
 
-if not os.getenv("NO_SYSINFO") then print() ; print_sysinfo() end
+if not os.getenv("NO_SYSINFO") then print_sysinfo() end
