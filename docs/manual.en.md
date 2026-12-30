@@ -1200,6 +1200,7 @@ The following table describes which modules remain in the stripped down version 
 | posix.fcntl    | all |
 | posix.glob     | all |
 | posix.libgen   | all |
+| posix.poll     | all |
 | posix.signal   | all |
 | posix.stdio    | all |
 | posix.stdlib   | getenv, setenv, realpath |

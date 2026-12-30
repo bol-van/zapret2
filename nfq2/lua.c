@@ -4697,6 +4697,7 @@ int luaopen_posix_errno(lua_State *L);
 int luaopen_posix_fcntl(lua_State *L);
 int luaopen_posix_glob(lua_State *L);
 int luaopen_posix_libgen(lua_State *L);
+int luaopen_posix_poll(lua_State *L);
 int luaopen_posix_signal(lua_State *L);
 int luaopen_posix_stdio(lua_State *L);
 int luaopen_posix_stdlib(lua_State *L);
@@ -4714,6 +4715,7 @@ static void lua_init_static_luaposix(void)
 		{ "posix.fcntl",	luaopen_posix_fcntl },
 		{ "posix.glob",		luaopen_posix_glob },
 		{ "posix.libgen",	luaopen_posix_libgen },
+		{ "posix.poll",		luaopen_posix_poll },
 		{ "posix.signal",	luaopen_posix_signal },
 		{ "posix.stdlib",	luaopen_posix_stdlib },
 		{ "posix.stdio",	luaopen_posix_stdio },

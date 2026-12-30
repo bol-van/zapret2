@@ -1304,6 +1304,7 @@ nfqws2 создает каталог, назначает на него таки�
 | posix.fcntl    | все |
 | posix.glob     | все |
 | posix.libgen   | все |
+| posix.poll     | все |
 | posix.signal   | все |
 | posix.stdio    | все |
 | posix.stdlib   | getenv, setenv, realpath |

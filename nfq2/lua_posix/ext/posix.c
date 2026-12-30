@@ -16,6 +16,7 @@
 #include "fcntl.c"
 #include "glob.c"
 #include "libgen.c"
+#include "poll.c"
 #include "signal.c"
 #include "stdio.c"
 #include "stdlib.c"
