@@ -664,7 +664,7 @@ local function ipfw_scheme(l3proto, l4proto, port, ips)
 		if not p.pid then goto err end
 	end
 
-	do return end
+	do return true end
 ::err::
 	ipfw_scheme_del()
 	return false
