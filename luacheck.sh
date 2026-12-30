@@ -4,6 +4,8 @@ EXEDIR="$(dirname "$0")"
 EXEDIR="$(cd "$EXEDIR"; pwd)"
 ZAPRET_BASE=${ZAPRET_BASE:-"$EXEDIR"}
 UNAME=$(uname)
+LUADIR="$ZAPRET_BASE/lua"
+CHECKER_DIR="$LUADIR/checker"
 
 . "$ZAPRET_BASE/common/base.sh"
 . "$ZAPRET_BASE/common/elevate.sh"
@@ -25,8 +27,9 @@ case "$UNAME" in
 esac
 
 TEST=${TEST:-standard}
-[ "$BATCH" = 1 ] || TEST=${TEST}_interactive
+FUNC=luacheck_$TEST
+[ "$BATCH" = 1 ] || FUNC=${FUNC}_interactive
 
 [ "$UNAME" != CYGWIN ] && require_root
 
-"$PKTWS" --interpreter --lua-init=@"${ZAPRET_BASE}/lua/zapret-lib.lua" --lua-init=@"${ZAPRET_BASE}/lua/zapret-checker.lua" --lua-init="luacheck_$TEST()"
+"$PKTWS" --interpreter --lua-init=@"$LUADIR/zapret-lib.lua" --lua-init=@"$LUADIR/zapret-checker.lua" --lua-init=@"$CHECKER_DIR/$TEST.lua" --lua-init="$FUNC(\"$1\")"
