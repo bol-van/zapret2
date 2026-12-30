@@ -59,6 +59,7 @@ local posix_libgen = require "posix.libgen"
 local posix_time = require "posix.time"
 local posix_signal = require "posix.signal"
 local posix_glob = require "posix.glob"
+local posix_termio = require "posix.termio"
 
 local ANSI
 local function color_init()
@@ -2325,10 +2326,17 @@ end
 
 local noise = require "linenoise"
 
+local function final_pause()
+	print("press enter to continue")
+	io.flush()
+	posix_termio.tcflush(posix_unistd.STDIN_FILENO, posix_termio.TCIFLUSH)
+	io.read()
+end
+
 -- ask something from terminal and throw error if they ctrl+C
 function linenoise(prompt)
 	local s
-	if posix_unistd.isatty(1) then
+	if posix_unistd.isatty(posix_unistd.STDOUT_FILENO) then
 		s = noise.linenoise(prompt)
 	else
 		-- stdout redirected. linenoise hangs. use simple input without arrows, page up/down, etc
@@ -2461,11 +2469,13 @@ end
 function luacheck_example_interactive()
 	print()
 	luacheck_blockcheck_list(stratos_example(), blockcheck_vars_interactive(blockcheck_vars()))
+	final_pause()
 end
 
 function luacheck_standard_interactive()
 	print()
 	luacheck_blockcheck_standard(blockcheck_vars_interactive(blockcheck_standard_vars()))
+	final_pause()
 end
 
 
