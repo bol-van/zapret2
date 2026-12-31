@@ -27,9 +27,9 @@ case "$UNAME" in
 esac
 
 TEST=${TEST:-standard}
-FUNC=luacheck_$TEST
-[ "$BATCH" = 1 ] || FUNC=${FUNC}_interactive
+FUNC=${FUNC:-interactive}
+[ "$BATCH" = 1 ] && FUNC=batch
 
 [ "$UNAME" != CYGWIN ] && require_root
 
-"$PKTWS" --interpreter --lua-init=@"$LUADIR/zapret-lib.lua" --lua-init=@"$LUADIR/zapret-checker.lua" --lua-init=@"$CHECKER_DIR/$TEST.lua" --lua-init="$FUNC(\"$1\")"
+"$PKTWS" --interpreter --lua-init=@"$LUADIR/zapret-lib.lua" --lua-init=@"$LUADIR/zapret-checker.lua" --lua-init=@"$CHECKER_DIR/$TEST.lua" --lua-init="luacheck('$CHECKER_DIR/$TEST.lua','$FUNC')"

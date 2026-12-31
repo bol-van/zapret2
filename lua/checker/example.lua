@@ -1,7 +1,10 @@
 --[[
 
 Sample linear list tester - analog of blockcheck2 custom test.
-If you want your own list tester - copy this file to name.lua and replace "example" to "name" in luacheck functions.
+If you want your own list tester - copy this file to your_name.lua and replace stratos with your own.
+Then use
+interactive : "TEST=your_name /opt/zapret2/luacheck.sh"
+batch       : "TEST=your_name BATCH=1 /opt/zapret2/luacheck.sh"
 
 ]]
 
@@ -34,13 +37,13 @@ local stratos=
 }
 
 
--- EXPORTED
-
-function luacheck_example()
+local function batch()
 	luacheck_blockcheck_list(stratos, blockcheck_vars())
 end
-function luacheck_example_interactive()
+local function interactive()
 	print()
 	luacheck_blockcheck_list(stratos, blockcheck_vars_interactive())
 	checker_final_pause()
 end
+
+return {batch = batch, interactive = interactive}

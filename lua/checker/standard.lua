@@ -1241,13 +1241,13 @@ local function blockcheck_standard_vars_interactive()
 end
 
 
--- EXPORTED
-
-function luacheck_standard()
+local function batch()
 	luacheck_blockcheck_standard(blockcheck_standard_vars())
 end
-function luacheck_standard_interactive()
+local function interactive()
 	print()
 	luacheck_blockcheck_standard(blockcheck_standard_vars_interactive())
 	checker_final_pause()
 end
+
+return {batch = batch, interactive = interactive}

@@ -13,10 +13,10 @@ Specific tests (standard, custom, ...) are separate lua files.
 
 Example commands :
 
-/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init=@/opt/zapret2/lua/checker/example.lua --lua-init="luacheck_example()"
-/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init=@/opt/zapret2/lua/checker/example.lua --lua-init="luacheck_example_interactive()"
-/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init=@/opt/zapret2/lua/checker/standard.lua --lua-init="luacheck_standard()"
-/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init=@/opt/zapret2/lua/checker/standard.lua --lua-init="luacheck_standard_interactive()"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck('/opt/zapret2/lua/checker/example.lua','interactive')"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck('/opt/zapret2/lua/checker/example.lua','batch')"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck('/opt/zapret2/lua/checker/standard.lua','interactive')"
+/opt/zapret2/nfq2/nfqws2 --interpreter --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-checker.lua --lua-init="luacheck('/opt/zapret2/lua/checker/standard.lua','batch')"
 
 INTERPRETER MODE ONLY OR WILL NOT WORK  !
 
@@ -896,7 +896,7 @@ local function cleanup()
 end
 -- MUST RUN ANY CHECK FUNCTION THROUGH THIS OR WILL HAVE UNDELETED FW RULES AND TEMP FILES !
 -- signal handlers in C code raise lua error. this function catch them and do cleanup
-local function luacheck(func,...)
+local function luacheck_pcall(func,...)
 	local function handle_result(bres, ...)
 		if not bres then
 			local errmsg = ...
@@ -910,7 +910,7 @@ end
 
 -- this ensures nothing is left uncleared if something goes wrong
 function strategy_curl_tester(...)
-	return luacheck(strategy_curl_tester_unprotected,...)
+	return luacheck_pcall(strategy_curl_tester_unprotected,...)
 end
 
 
@@ -1024,6 +1024,18 @@ function print_script_name(level)
 	end
 end
 
+-- run specified test from specified module
+function luacheck(module_file_name, test_name, param)
+	local mod = require_lua_file(module_file_name)
+	if type(mod)=="table" then
+		if not mod[test_name] then
+			error(string.format("test '%s' is absent in '%s'",test_name,module_file_name))
+		end
+		return mod[test_name](param)
+	else
+		error("luacheck module should return table")
+	end
+end
 
 -- BLOCKCHECK CUSTOM
 
