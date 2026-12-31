@@ -241,7 +241,7 @@ PROCESS_STD_REDIRECT=2
 -- special exit code 127 if exec failed. can read exec errmsg from stderr if redirected
 local function process_execute_real(exe, arg, stdout, stderr, stdin, no_tty)
 	local argv, pid, errmsg, err, nothing
-	local stdout_r, stdout_w, stdout_r, stdout_w, stdin_r, stdin_w
+	local stdout_r, stdout_w, stderr_r, stderr_w, stdin_r, stdin_w
 
 	if stdout==PROCESS_STD_REDIRECT then
 		stdout_r,stdout_w,err = posix_unistd.pipe()
@@ -253,7 +253,7 @@ local function process_execute_real(exe, arg, stdout, stderr, stdin, no_tty)
 	if stderr==PROCESS_STD_REDIRECT then
 		stderr_r,stderr_w,err = posix_unistd.pipe()
 		if not stderr_r then
-			errmsg = stdout_w
+			errmsg = stderr_w
 			goto err
 		end
 	end
@@ -357,7 +357,9 @@ local function process_execute_real(exe, arg, stdout, stderr, stdin, no_tty)
 		if stdin_w then
 			stdin_f, errmsg, err = posix_stdio.fdopen(stdin_w, "w")
 			if not stdin_f then goto err end
+			stdin_w = nil
 		end
+
 		if stdout_w then posix_unistd.close(stdout_w) end
 		if stderr_w then posix_unistd.close(stderr_w) end
 		if stdin_r then posix_unistd.close(stdin_r) end
@@ -367,6 +369,7 @@ local function process_execute_real(exe, arg, stdout, stderr, stdin, no_tty)
 				f:close()
 			end
 		end
+
 		return { pid = pid, stdout = stdout_f, stderr = stderr_f, stdin = stdin_f }
 	end
 
@@ -638,6 +641,7 @@ function curl_test_start(target)
 		print(CHECKER.CURL.." "..make_separator_list(opt,' ','"'))
 	end
 
+
 	-- in CYGWIN we can't know if we launch native windows or cygwin curl
 	-- "-o /dev/null" curl option will not work if it's windows curl
 	local p = process_execute(CHECKER.CURL, opt, PROCESS_STD_NULL, PROCESS_STD_REDIRECT)
@@ -652,6 +656,7 @@ end
 -- returns {errcode, errmsg, stderr} if failed
 function curl_test_wait(p)
 	local pid,r2,r3 = posix_sys_wait.wait(p.pid)
+
 	if not pid then
 		return {errcode=r3, errmsg = r2}
 	elseif r3==127 then
@@ -763,30 +768,59 @@ local function nft_scheme(l3proto, l4proto, port, ips)
 		ipf_s=""
 		ipf_d=""
 	end
-	process_execute_wait("nft",{"delete table",ipv,CHECKER.NFT_TABLE}, nil, PROCESS_STD_NULL) -- 2>/dev/null
-	local cmd={
-		{"create table",ipv,CHECKER.NFT_TABLE},
-		{"add chain",ipv,CHECKER.NFT_TABLE,"postnat","{ type filter hook postrouting priority 102; }"},
-		{"add rule",ipv,CHECKER.NFT_TABLE,"postnat",l4proto,"dport",port,"mark and",CHECKER.DESYNC_MARK,"== 0",ipf_d,"ct mark set ct mark or",CHECKER.DESYNC_MARK,"queue num",CHECKER.QNUM},
-		{"add chain",ipv,CHECKER.NFT_TABLE,"prenat { type filter hook prerouting priority -102; }"},
-		{"add chain",ipv,CHECKER.NFT_TABLE,"predefrag { type filter hook output priority -402; }"},
-		{"add rule",ipv,CHECKER.NFT_TABLE,"predefrag mark and ",CHECKER.DESYNC_MARK,"!=0 notrack"},
-		{"add rule",ipv,CHECKER.NFT_TABLE,"prenat",icmp,"type time-exceeded ct mark and",CHECKER.DESYNC_MARK,"!= 0 drop"},
-		{"add rule",ipv,CHECKER.NFT_TABLE,"prenat",icmp,"type time-exceeded ct state invalid drop"}
+
+	local script1=string.format([[
+table %s %s
+delete table %s %s
+table %s %s {
+	chain postnat {
+		type filter hook postrouting priority 102;
+		%s dport %u mark and 0x%08X == 0 %s ct mark set ct mark or 0x%08X queue num %u
 	}
+	chain prenat {
+		type filter hook prerouting priority -102;
+		icmp type time-exceeded ct mark and 0x%08X != 0 drop
+		icmp type time-exceeded ct state invalid drop
+]],
+ipv,CHECKER.NFT_TABLE,
+ipv,CHECKER.NFT_TABLE,
+ipv,CHECKER.NFT_TABLE,
+l4proto,port,CHECKER.DESYNC_MARK,ipf_d,CHECKER.DESYNC_MARK,CHECKER.QNUM,
+CHECKER.DESYNC_MARK)
+
+	local script2=""
 	if l4proto=="tcp" then
-		-- needed by autottl
-		table.insert(cmd,{"add rule",ipv,CHECKER.NFT_TABLE,"prenat tcp sport",port,"tcp flags & (syn | ack) == (syn | ack)",ipf_s,"queue num",CHECKER.QNUM})
+		script2=string.format([[
+		tcp sport %u tcp flags & (syn | ack) == (syn | ack) %s queue num %u
+]],port,ipf_s,CHECKER.QNUM)
 	end
 
-	for i,arg in ipairs(cmd) do
-		p = process_execute_wait("nft",arg)
-		if not p.pid then
-			process_execute_wait("nft",{"delete table",ipv,CHECKER.NFT_TABLE}, nil, PROCESS_STD_NULL) -- 2>/dev/null
-			return false
-		end
+	local script3=string.format([[
+	}
+	chain predefrag {
+		type filter hook prerouting priority -102;
+		icmp type time-exceeded ct mark and 0x%08X != 0 drop
+		icmp type time-exceeded ct state invalid drop
+		mark and 0x%08X !=0 notrack
+	}
+}]],
+CHECKER.DESYNC_MARK,
+CHECKER.DESYNC_MARK)
+
+	script = table.concat({script1,script2,script3})
+
+	local p = process_execute("nft",{"-f","-"}, nil, nil, PROCESS_STD_REDIRECT)
+	if not p.pid then
+		return false
 	end
-	-- process_execute_wait("nft",{"list table",ipv,CHECKER.NFT_TABLE})
+	p.stdin:write(script)
+	p.stdin:close()
+
+	local pid,r2,r3 = posix_sys_wait.wait(pid)
+	if not pid or r3~=0 then
+		return false
+	end
+
 	return true
 end
 local function nft_scheme_del()
