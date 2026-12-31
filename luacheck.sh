@@ -28,8 +28,8 @@ esac
 
 TEST=${TEST:-standard}
 FUNC=${FUNC:-interactive}
-[ "$BATCH" = 1 ] && FUNC=batch
+[ "$BATCH" = 1 ] && FUNC=batch  # blockcheck2 compat, use FUNC instead
 
 [ "$UNAME" != CYGWIN ] && require_root
 
-"$PKTWS" --interpreter --lua-init=@"$LUADIR/zapret-lib.lua" --lua-init=@"$LUADIR/zapret-checker.lua" --lua-init=@"$CHECKER_DIR/$TEST.lua" --lua-init="luacheck('$CHECKER_DIR/$TEST.lua','$FUNC')"
+"$PKTWS" --interpreter --lua-init=@"$LUADIR/zapret-lib.lua" --lua-init=@"$LUADIR/zapret-checker.lua" --lua-init="luacheck('$CHECKER_DIR/$TEST.lua','$FUNC')"
