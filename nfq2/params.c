@@ -220,7 +220,7 @@ static int DLOG_VA(const char *format, int syslog_priority, bool condup, va_list
 	return r;
 }
 
-int DLOG(const char *format, ...)
+int DLOG_IMPL(const char *format, ...)
 {
 	int r;
 	va_list args;

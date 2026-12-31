@@ -244,7 +244,9 @@ void cleanup_windivert_portfilters(struct params_s *params);
 #endif
 void cleanup_params(struct params_s *params);
 
-int DLOG(const char *format, ...);
+#define DLOG(...) do { if (params.debug) DLOG_IMPL(__VA_ARGS__); } while(0)
+
+int DLOG_IMPL(const char *format, ...);
 int DLOG_ERR(const char *format, ...);
 int DLOG_PERROR(const char *s);
 int DLOG_CONDUP(const char *format, ...);
