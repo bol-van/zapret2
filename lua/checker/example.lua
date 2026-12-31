@@ -4,7 +4,7 @@ Sample linear list tester - analog of blockcheck2 custom test.
 If you want your own list tester - copy this file to your_name.lua and replace stratos with your own.
 Then use
 interactive : "TEST=your_name /opt/zapret2/luacheck.sh"
-batch       : "TEST=your_name BATCH=1 /opt/zapret2/luacheck.sh"
+batch       : "TEST=your_name FUNC=batch /opt/zapret2/luacheck.sh"
 
 ]]
 
