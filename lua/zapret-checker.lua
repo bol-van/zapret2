@@ -109,68 +109,6 @@ local MDIG_CACHE={}
 local TMPDIR, CURL_HDR_FILE
 local PROCESS_GROUP_ID
 
--- fill constants once
-local function prepare()
-	UNAME=sysname()
-	UNAME_ALL=uname()
-
-	-- in Windows /tmp will not work for native processes
-	-- windows curl accepts paths with straight slash
-	local tmp = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
-	if UNAME=="CYGWIN" then
-		tmp = tmp:gsub("^/cygdrive/(%a)/", "%1:/")
-		tmp = tmp:gsub("[/\\]+$", "")
-	end
-	TMPDIR=tmp
-	CURL_HDR_FILE=TMPDIR.."/luacheck-hdr-"..getpid()
-
-	local zapret_base = os.getenv("ZAPRET_BASE")
-	if zapret_base then
-		zapret_base=posix_stdlib.realpath(zapret_base)
-		if not zapret_base then
-			error(CHECKER.ANSI.RED.."ZAPRET_BASE not found"..CHECKER.ANSI.RESET)
-		end
-		LUADIR=posix_stdlib.realpath(LUADIR or (zapret_base.."/lua"))
-		MDIG=posix_stdlib.realpath(MDIG or (zapret_base.."/mdig/mdig"))
-	else
-		-- guess where MDIG and LUADIR are
-		-- EXE and EXEDIR point to the real binary path, not to the link it was launched from
-		-- EXEDIR it can be /opt/zapret2/binaries/arch (if linked from /opt/zapret2/nfq2) or /opt/zapret2/nfq2 (if not linked)
-		local exedir = os.getenv('EXEDIR')
-		local mdig=posix_stdlib.realpath(exedir.."/mdig")
-		if mdig then
-			-- mdig in the same directory as we are
-			zapret_base=posix_stdlib.realpath(exedir.."/../..")
-		else
-			mdig=posix_stdlib.realpath(exedir.."/../mdig/mdig")
-			if mdig then
-				zapret_base=posix_stdlib.realpath(exedir.."/..")
-			end
-		end
-		if zapret_base=='/' then zapret_base=nil end -- something wrong, detection failed
-		if not MDIG then MDIG=mdig end
-		if MDIG then MDIG=posix_stdlib.realpath(MDIG) end
-		if LUADIR then
-			LUADIR=posix_stdlib.realpath(LUADIR)
-		else
-			LUADIR=posix_stdlib.realpath(exedir.."/lua")
-			if not LUADIR and zapret_base then
-				LUADIR=posix_stdlib.realpath(zapret_base.."/lua")
-			end
-		end
-	end
-	if not MDIG then
-		error(CHECKER.ANSI.RED.."mdig not found"..CHECKER.ANSI.RESET)
-	end
-	if not LUADIR then
-		error(CHECKER.ANSI.RED.."LUADIR not found"..CHECKER.ANSI.RESET)
-	end
-
-	LUABASE={'--lua-init=@'..LUADIR..'/zapret-lib.lua', '--lua-init=@'..LUADIR..'/zapret-antidpi.lua'}
-end
-
-prepare()
-
 
 function process_wait_all()
 	while (posix_sys_wait.wait()) do end
@@ -265,7 +203,7 @@ local function process_execute_real(exe, arg, stdout, stderr, stdin, no_tty)
 		end
 	end
 
-	argv = arg
+	argv = arg or {}
 	argv[0] = exe
 	collectgarbage("collect") -- minimize process memory size (important in CYGWIN)
 	pid, errmsg, err = posix_unistd.fork()
@@ -398,8 +336,8 @@ function process_execute(...)
 	until UNAME~="CYGWIN" or p.pid or p.errcode~=11 or tries>5 -- fix cygwin failed fork
 	return p
 end
-function process_execute_wait(exe, arg, stdout, stderr)
-	local p = process_execute(exe, arg, stdout, stderr)
+function process_execute_wait(...)
+	local p = process_execute(...)
 	if p.pid then
 		local pid,r2,r3 = posix_sys_wait.wait(p.pid)
 		if pid then
@@ -421,13 +359,13 @@ local function process_wait_success(pid,failcode,program)
 	elseif r3~=0 then
 		return nil, failcode, program.." returned error code : "..r3
 	end
-	return pid
+	return true
 end
 -- creates process and feeds something to stdin
 -- returns error code if success
 -- or nil, errcode, errmsg
-function process_stdin_script(exe, arg, script)
-	local p = process_execute(exe, arg, nil, nil, PROCESS_STD_REDIRECT)
+function process_std_script(exe, arg, script, stdout, stderr, no_tty)
+	local p = process_execute(exe, arg, stdout, stderr, PROCESS_STD_REDIRECT, no_tty)
 	if not p.pid then
 		return nil, p.errcode, p.errmsg
 	end
@@ -759,6 +697,10 @@ local function pktws_down(pktws)
 	end
 end
 
+local function nft_present()
+	local p = process_execute_wait("nft", {"list","tables"}, PROCESS_STD_NULL, PROCESS_STD_NULL)
+	return p.pid and p.exit_code==0
+end
 -- create nft table for target check
 -- l3proto = 4|6
 -- l4proto = tcp|udp
@@ -820,7 +762,7 @@ CHECKER.DESYNC_MARK,
 CHECKER.DESYNC_MARK)
 
 	script = table.concat({script1,script2,script3})
-	return process_stdin_script("nft", {"-f","-"}, script) == 0
+	return process_std_script("nft", {"-f","-"}, script) == 0
 end
 local function nft_scheme_del()
 	local script=string.format([[
@@ -830,8 +772,209 @@ delete table ip %s
 delete table ip6 %s
 ]], CHECKER.NFT_TABLE,CHECKER.NFT_TABLE,CHECKER.NFT_TABLE,CHECKER.NFT_TABLE)
 
-	return process_stdin_script("nft", {"-f","-"}, script) == 0
+	return process_std_script("nft", {"-f","-"}, script) == 0
 end
+
+
+local function ipt_present(l3proto)
+	local p = process_execute_wait(CHECKER.IPTABLES[l3proto], {"-w","-t","filter","-L","-n"}, PROCESS_STD_NULL, PROCESS_STD_NULL)
+	return p.pid and p.exit_code==0
+end
+local function ipt_supports_raw(l3proto)
+	local p = process_execute_wait(CHECKER.IPTABLES[l3proto], {"-w","-t","raw","-L","-n"}, PROCESS_STD_NULL, PROCESS_STD_NULL)
+	return p.pid and p.exit_code==0
+end
+local function ipt_supports_ct(l3proto)
+	local script=[[
+*raw
+:test_ct - [0:0]
+-A test_ct -j CT --notrack
+COMMIT
+]]
+	local b = process_std_script(CHECKER.IPTABLES_RESTORE[l3proto], {"--noflush"}, script, PROCESS_STD_NULL, PROCESS_STD_NULL) == 0
+	script=[[
+*raw
+:test_ct - [0:0]
+-X test_ct
+COMMIT
+]]
+	process_std_script(CHECKER.IPTABLES_RESTORE[l3proto], {"--noflush"}, script, PROCESS_STD_NULL, PROCESS_STD_NULL)
+	return b
+end
+
+local function ipt_check_add(l3proto,arg,insert)
+	local p
+	local add = insert and "-I" or "-A"
+
+	p = process_execute_wait(CHECKER.IPTABLES[l3proto], array_append("-C",arg), PROCESS_STD_NULL, PROCESS_STD_NULL)
+	if p.pid and p.exit_code~=0 then
+		p = process_execute_wait(CHECKER.IPTABLES[l3proto], array_append(add,arg))
+		return p.pid and p.exit_code==0
+	end
+	return false
+end
+local function ipt_del(l3proto,arg)
+	local p = process_execute_wait(CHECKER.IPTABLES[l3proto], array_append("-D",arg), PROCESS_STD_NULL, PROCESS_STD_NULL)
+	return p.pid and p.exit_code==0
+end
+local function ipt_scheme(l3proto, l4proto, port, ips)
+	local pid = getpid()
+	local icmp_filter
+	if tostring(l3proto)=="6" then
+		icmp_filter="-p icmpv6 -m icmp6 --icmpv6-type"
+	else
+		icmp_filter="-p icmp -m icmp --icmp-type"
+	end
+	local iplist = table.concat(ips,',')
+
+	local input1=string.format([[
+*filter
+:luacheck_input_accept_%u - [0:0]
+:luacheck_input_%u - [0:0]
+-F luacheck_input_accept_%u
+]],
+pid,
+pid,
+pid)
+	local input2=""
+	if l4proto=="tcp" then
+		input2=string.format([[
+-A luacheck_input_accept_%u -p tcp ! --syn -j ACCEPT
+]],
+pid)
+	end
+	local input3=string.format([[
+-A luacheck_input_accept_%u -m conntrack --ctstate INVALID -j ACCEPT
+-F luacheck_input_%u
+-A luacheck_input_%u %s time-exceeded -m connmark --mark 0x%08X/0x%08X -j DROP
+-A luacheck_input_%u -m connmark --mark 0x%08X/0x%08X -j ACCEPT
+-A luacheck_input_%u ! -p %s -j RETURN
+-A luacheck_input_%u -p %s ! --sport %s -j RETURN
+-A luacheck_input_%u -s %s -j luacheck_input_accept_%u
+COMMIT
+]],
+pid,
+pid,
+pid,icmp_filter,CHECKER.DESYNC_MARK,CHECKER.DESYNC_MARK,
+pid,CHECKER.DESYNC_MARK,CHECKER.DESYNC_MARK,
+pid,l4proto,
+pid,l4proto,port,
+pid,iplist,pid)
+
+	local mangle=string.format([[
+*mangle
+:luacheck_input_%u - [0:0]
+:luacheck_queue_%u - [0:0]
+:luacheck_output_%u - [0:0]
+-F luacheck_queue_%u
+-A luacheck_queue_%u -j CONNMARK --or-mark 0x%08X
+-A luacheck_queue_%u -j NFQUEUE --queue-num %u
+-F luacheck_output_%u
+-A luacheck_output_%u -m mark --mark 0x%08X/0x%08X -j RETURN
+-A luacheck_output_%u ! -p %s -j RETURN
+-A luacheck_output_%u -p %s ! --dport %u -j RETURN
+-A luacheck_output_%u -d %s -j luacheck_queue_%u
+-F luacheck_input_%u
+-A luacheck_input_%u ! -p %s -j RETURN
+-A luacheck_input_%u -p %s ! --sport %u -j RETURN
+-A luacheck_input_%u -s %s -j luacheck_queue_%u
+COMMIT
+]],
+pid,
+pid,
+pid,
+pid,
+pid,CHECKER.DESYNC_MARK,
+pid,CHECKER.QNUM,
+pid,
+pid,CHECKER.DESYNC_MARK,CHECKER.DESYNC_MARK,
+pid,l4proto,
+pid,l4proto,port,
+pid,iplist,pid,
+pid,
+pid,l4proto,
+pid,l4proto,port,
+pid,iplist,pid)
+
+	local raw=""
+	if CHECKER.IPTABLES_CT[l3proto] then
+		local frag_filter = l3proto==6 and string.format("-p %s -m frag",l4proto) or "-f"
+
+		raw=string.format([[
+*raw
+:luacheck_output_%u - [0:0]
+-F luacheck_output_%u
+-A luacheck_output_%u %s -j CT --notrack
+-A luacheck_output_%u -m mark --mark 0x%08X/0x%08X -j CT --notrack
+COMMIT
+]],
+pid,
+pid,
+pid,frag_filter,
+pid,CHECKER.DESYNC_MARK,CHECKER.DESYNC_MARK)
+	end
+
+	local script = table.concat({input1,input2,input3,mangle,raw})
+	if process_std_script(CHECKER.IPTABLES_RESTORE[l3proto], {"--noflush"}, script)~=0 then
+		return false
+	end
+
+	return	ipt_check_add(l3proto,{"INPUT","-j","luacheck_input_"..pid}, true) and
+		ipt_check_add(l3proto,{"INPUT","-t","mangle","-j","luacheck_input_"..pid}, true) and
+		ipt_check_add(l3proto,{"OUTPUT","-t","mangle","-j","luacheck_output_"..pid}, true) and
+		(not CHECKER.IPTABLES_CT[l3proto] or ipt_check_add(l3proto,{"OUTPUT","-t","raw","-j","luacheck_output_"..pid}, true))
+end
+local function ipt_scheme_del_ipv(l3proto)
+	local pid = getpid()
+
+	ipt_del(l3proto,{"INPUT","-j","luacheck_input_"..pid})
+	ipt_del(l3proto,{"INPUT","-t","mangle","-j","luacheck_input_"..pid})
+	ipt_del(l3proto,{"OUTPUT","-t","mangle","-j","luacheck_output_"..pid})
+	if CHECKER.IPTABLES_CT[l3proto] then
+		ipt_del(l3proto,{"OUTPUT","-t","raw","-j","luacheck_output_"..pid})
+	end
+
+	local del1=string.format([[
+*filter
+:luacheck_input_accept_%u - [0:0]
+:luacheck_input_%u - [0:0]
+-X luacheck_input_accept_%u
+-X luacheck_input_%u
+COMMIT
+*mangle
+:luacheck_input_%u - [0:0]
+:luacheck_queue_%u - [0:0]
+:luacheck_output_%u - [0:0]
+-X luacheck_input_%u
+-X luacheck_queue_%u
+-X luacheck_output_%u
+COMMIT
+]],
+pid,pid,pid,pid,pid,pid,pid,pid,pid,pid)
+
+	local del2=""
+	if CHECKER.IPTABLES_CT[l3proto] then
+		del2=string.format([[
+*raw
+:luacheck_output_%u - [0:0]
+-X luacheck_output_%u
+COMMIT
+]],
+pid,pid)
+	end
+
+	local script = table.concat({del1,del2})
+	if process_std_script(CHECKER.IPTABLES_RESTORE[l3proto], {"--noflush"}, script)~=0 then
+		return false
+	end
+	return true
+end
+local function ipt_scheme_del()
+	local b4 = ipt_scheme_del_ipv(4)
+	local b6 = ipt_scheme_del_ipv(6)
+	return b4 and b6
+end
+
 
 local function ipfw_scheme_del()
 	process_execute_wait("ipfw",{"-qf","delete",CHECKER.IPFW_RULE_NUM})
@@ -882,7 +1025,7 @@ local function pktws_prepare(l3proto, l4proto, port, ips)
 		WIN_PORT = port
 		WIN_IP_FILTER = ips and {"--wf-raw-filter="..winws_ip_filter(l3proto,ips)} or {}
 	elseif UNAME=="Linux" then
-		return nft_scheme(l3proto, l4proto, port, ips)
+		return (CHECKER.FWTYPE=="iptables" and ipt_scheme or nft_scheme)(l3proto, l4proto, port, ips)
 	elseif UNAME=="FreeBSD" then
 		return ipfw_scheme(l3proto, l4proto, port, ips)
 	else
@@ -893,7 +1036,7 @@ end
 -- clear firewall redirection
 local function pktws_unprepare()
 	if UNAME=="Linux" then
-		return nft_scheme_del()
+		return (CHECKER.FWTYPE=="iptables" and ipt_scheme_del or nft_scheme_del)()
 	elseif UNAME=="FreeBSD" then
 		return ipfw_scheme_del()
 	end
@@ -1434,6 +1577,13 @@ local function print_sysinfo()
 	if posix_sys_stat.stat("/etc/os-release") then
 		process_execute_wait("grep",{"-e","^NAME=","-e","^VERSION=","/etc/os-release"},nil,PROCESS_STD_NULL)
 	end
+	print("firewall: "..CHECKER.FWTYPE)
+	if CHECKER.FWTYPE=="iptables" then
+		print("iptables raw  : "..tostring(CHECKER.IPTABLES_RAW[4]))
+		print("ip6tables raw : "..tostring(CHECKER.IPTABLES_RAW[6]))
+		print("iptables ct   : "..tostring(CHECKER.IPTABLES_CT[4]))
+		print("ip6tables ct  : "..tostring(CHECKER.IPTABLES_CT[6]))
+	end
 	process_execute_wait(CHECKER.CURL,{"--version"})
 	if UNAME=="CYGWIN" then
 		process_execute_wait("cmd",{"/c","ver"})
@@ -1442,4 +1592,118 @@ local function print_sysinfo()
 	LUA_CHECKER_SYSINFO_PRINTED=true
 end
 
+
+-- INIT
+
+local function prepare_fwtype()
+	if UNAME=="Linux" then
+		CHECKER.IPTABLES = { [4] = os.getenv("IPTABLES") or "iptables", [6] = os.getenv("IP6TABLES") or "ip6tables" }
+		CHECKER.IPTABLES_RESTORE = { [4] = CHECKER.IPTABLES[4].."-restore", [6] = CHECKER.IPTABLES[6].."-restore" }
+
+		CHECKER.FWTYPE = os.getenv("FWTYPE")
+		if CHECKER.FWTYPE then
+			if CHECKER.FWTYPE=="nftables" then
+				if not nft_present() then
+					error("nftables unavailable")
+				end
+			elseif CHECKER.FWTYPE=="iptables" then
+				if not ipt_present(4) then
+					error("iptables unavailable")
+				end
+				if not ipt_present(6) then
+					error("ip6tables unavailable")
+				end
+			else
+				error("invalid fwtype : "..CHECKER.FWTYPE)
+			end
+		else
+			if nft_present() then
+				CHECKER.FWTYPE="nftables"
+			elseif ipt_present(4) and ipt_present(6) then
+				CHECKER.FWTYPE="iptables"
+			else
+				error("both iptables and nftables unavailable")
+			end
+		end
+		if CHECKER.FWTYPE=="iptables" then
+			CHECKER.IPTABLES_RAW = {[4] = ipt_supports_raw(4), [6] = ipt_supports_raw(6)}
+			CHECKER.IPTABLES_CT = {
+				[4] = CHECKER.IPTABLES_RAW[4] and ipt_supports_ct(4),
+				[6] = CHECKER.IPTABLES_RAW[6] and ipt_supports_ct(6)}
+		end
+	elseif UNAME=="FreeBSD" then
+		CHECKER.FWTYPE="ipfw"
+	elseif UNAME=="CYGWIN" then
+		CHECKER.FWTYPE="windivert"
+	end
+end
+
+-- fill constants once
+local function prepare()
+	UNAME=sysname()
+	UNAME_ALL=uname()
+
+	-- in Windows /tmp will not work for native processes
+	-- windows curl accepts paths with straight slash
+	local tmp = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
+	if UNAME=="CYGWIN" then
+		tmp = tmp:gsub("^/cygdrive/(%a)/", "%1:/")
+		tmp = tmp:gsub("[/\\]+$", "")
+	end
+	if UNAME=="Linux" and not posix_sys_stat.stat(tmp) and posix_sys_stat.stat("/data/local/tmp") then
+		-- android
+		tmp="/data/local/tmp"
+	end
+	TMPDIR=tmp
+
+	CURL_HDR_FILE=TMPDIR.."/luacheck-hdr-"..getpid()
+
+	local zapret_base = os.getenv("ZAPRET_BASE")
+	if zapret_base then
+		zapret_base=posix_stdlib.realpath(zapret_base)
+		if not zapret_base then
+			error(CHECKER.ANSI.RED.."ZAPRET_BASE not found"..CHECKER.ANSI.RESET)
+		end
+		LUADIR=posix_stdlib.realpath(LUADIR or (zapret_base.."/lua"))
+		MDIG=posix_stdlib.realpath(MDIG or (zapret_base.."/mdig/mdig"))
+	else
+		-- guess where MDIG and LUADIR are
+		-- EXE and EXEDIR point to the real binary path, not to the link it was launched from
+		-- EXEDIR it can be /opt/zapret2/binaries/arch (if linked from /opt/zapret2/nfq2) or /opt/zapret2/nfq2 (if not linked)
+		local exedir = os.getenv('EXEDIR')
+		local mdig=posix_stdlib.realpath(exedir.."/mdig")
+		if mdig then
+			-- mdig in the same directory as we are
+			zapret_base=posix_stdlib.realpath(exedir.."/../..")
+		else
+			mdig=posix_stdlib.realpath(exedir.."/../mdig/mdig")
+			if mdig then
+				zapret_base=posix_stdlib.realpath(exedir.."/..")
+			end
+		end
+		if zapret_base=='/' then zapret_base=nil end -- something wrong, detection failed
+		if not MDIG then MDIG=mdig end
+		if MDIG then MDIG=posix_stdlib.realpath(MDIG) end
+		if LUADIR then
+			LUADIR=posix_stdlib.realpath(LUADIR)
+		else
+			LUADIR=posix_stdlib.realpath(exedir.."/lua")
+			if not LUADIR and zapret_base then
+				LUADIR=posix_stdlib.realpath(zapret_base.."/lua")
+			end
+		end
+	end
+	if not MDIG then
+		error(CHECKER.ANSI.RED.."mdig not found"..CHECKER.ANSI.RESET)
+	end
+	if not LUADIR then
+		error(CHECKER.ANSI.RED.."LUADIR not found"..CHECKER.ANSI.RESET)
+	end
+
+	LUABASE={'--lua-init=@'..LUADIR..'/zapret-lib.lua', '--lua-init=@'..LUADIR..'/zapret-antidpi.lua'}
+
+	prepare_fwtype()
+end
+
+prepare()
 print_sysinfo()
