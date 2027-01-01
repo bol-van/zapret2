@@ -446,7 +446,7 @@ _backup_settings()
 	local f i=0
 	local tmpfile tmpdir="/tmp/zapret2-bkp"
 	rm -rf "$tmpdir"
-	mkdir -m 600 "$tmpdir"
+	mkdir -m 700 "$tmpdir"
 	for f in "$@"; do
 		# safety check
 		[ -z "$f" -o "$f" = "/" ] && continue
