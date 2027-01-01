@@ -1900,6 +1900,7 @@ static void exithelp(void)
 		" --daemon\t\t\t\t\t\t; daemonize\n"
 		" --chdir[=path]\t\t\t\t\t\t; change current directory. if no path specified use EXEDIR\n"
 		" --pidfile=<filename>\t\t\t\t\t; write pid to file\n"
+		" --ready-fd=<int>\t\t\t\t\t; write pid to pipe fd when initialized then close fd\n"
 #ifndef __CYGWIN__
 		" --user=<username>\t\t\t\t\t; drop root privs\n"
 		" --uid=uid[:gid1,gid2,...]\t\t\t\t; drop root privs\n"
