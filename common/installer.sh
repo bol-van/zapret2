@@ -99,7 +99,8 @@ parse_var_checked()
 	# $1 - file name
 	# $2 - var name
 
-	local tmp="/tmp/zvar-pid-$$.sh"
+	local tmp=$(mktemp /tmp/zvar.XXXXXX)
+	[ -n "$tmp" ] || tmp=/tmp/zvar-pid-$$
 	local v
 	cat "$1" | extract_var_def "$2" >"$tmp"
 	. "$tmp"
@@ -155,7 +156,9 @@ echo_var()
 edit_vars()
 {
 	# $1,$2,... - var names
-	local n=1 var tmp="/tmp/zvars-pid-$$.txt"
+	local n=1 var
+	local tmp=$(mktemp /tmp/zvar.XXXXXX)
+	[ -n "$tmp" ] || tmp=/tmp/zvar-pid-$$
 	rm -f "$tmp"
 	while : ; do
 		eval var="\${$n}"
@@ -275,29 +278,33 @@ crontab_del()
 
 	echo \* removing crontab entry
 
-	CRONTMP=/tmp/cron.tmp
-	crontab -l >$CRONTMP 2>/dev/null
-	if grep -q "$GET_LIST_PREFIX" $CRONTMP; then
+	local CRONTMP=$(mktemp /tmp/zcron.XXXXXX)
+	[ -n "$CRONTMP" ] || tmp=/tmp/zcron-$$
+
+	crontab -l >"$CRONTMP" 2>/dev/null
+	if grep -q "$GET_LIST_PREFIX" "$CRONTMP"; then
 		echo removing following entries from crontab :
-		grep "$GET_LIST_PREFIX" $CRONTMP
-		grep -v "$GET_LIST_PREFIX" $CRONTMP >$CRONTMP.2
-		crontab $CRONTMP.2
-		rm -f $CRONTMP.2
+		grep "$GET_LIST_PREFIX" "$CRONTMP"
+		grep -v "$GET_LIST_PREFIX" "$CRONTMP" >"$CRONTMP.2"
+		crontab "$CRONTMP.2"
+		rm -f "$CRONTMP.2"
 	fi
-	rm -f $CRONTMP
+	rm -f "$CRONTMP"
 }
 crontab_del_quiet()
 {
 	exists crontab || return
 
-	CRONTMP=/tmp/cron.tmp
-	crontab -l >$CRONTMP 2>/dev/null
-	if grep -q "$GET_LIST_PREFIX" $CRONTMP; then
-		grep -v "$GET_LIST_PREFIX" $CRONTMP >$CRONTMP.2
-		crontab $CRONTMP.2
-		rm -f $CRONTMP.2
+	local CRONTMP=$(mktemp /tmp/zcron.XXXXXX)
+	[ -n "$CRONTMP" ] || tmp=/tmp/zcron-$$
+
+	crontab -l >"$CRONTMP" 2>/dev/null
+	if grep -q "$GET_LIST_PREFIX" "$CRONTMP"; then
+		grep -v "$GET_LIST_PREFIX" "$CRONTMP" >"$CRONTMP.2"
+		crontab "$CRONTMP.2"
+		rm -f "$CRONTMP.2"
 	fi
-	rm -f $CRONTMP
+	rm -f "$CRONTMP"
 }
 crontab_add()
 {

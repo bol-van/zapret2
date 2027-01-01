@@ -443,32 +443,39 @@ uninstall_easy.sh \
 
 _backup_settings()
 {
-	local i=0
+	local f i=0
+	local tmpfile tmpdir="/tmp/zapret2-bkp"
+	rm -rf "$tmpdir"
+	mkdir -m 600 "$tmpdir"
 	for f in "$@"; do
 		# safety check
 		[ -z "$f" -o "$f" = "/" ] && continue
 
-		[ -f "$ZAPRET_TARGET/$f" ] && cp -f "$ZAPRET_TARGET/$f" "/tmp/zapret2-bkp-$i"
-		[ -d "$ZAPRET_TARGET/$f" ] && cp -rf "$ZAPRET_TARGET/$f" "/tmp/zapret2-bkp-$i"
+		tmpfile="$tmpdir/zapret2-bkp-$i"
+		[ -f "$ZAPRET_TARGET/$f" ] && cp -f "$ZAPRET_TARGET/$f" "$tmpfile"
+		[ -d "$ZAPRET_TARGET/$f" ] && cp -rf "$ZAPRET_TARGET/$f" "$tmpfile"
 		i=$(($i+1))
 	done
 }
 _restore_settings()
 {
-	local i=0
+	local f i=0
+	local tmpfile tmpdir="/tmp/zapret2-bkp"
 	for f in "$@"; do
 		# safety check
 		[ -z "$f" -o "$f" = "/" ] && continue
 
-		[ -f "/tmp/zapret2-bkp-$i" ] && {
-			mv -f "/tmp/zapret2-bkp-$i" "$ZAPRET_TARGET/$f" || rm -f "/tmp/zapret2-bkp-$i"
+		tmpfile="$tmpdir/zapret2-bkp-$i"
+		[ -f "$tmpfile" ] && {
+			mv -f "$tmpfile" "$ZAPRET_TARGET/$f" || rm -f "$tmpfile"
 		}
-		[ -d "/tmp/zapret2-bkp-$i" ] && {
+		[ -d "$tmpfile" ] && {
 			[ -d "$ZAPRET_TARGET/$f" ] && rm -r "$ZAPRET_TARGET/$f"
-			mv -f "/tmp/zapret2-bkp-$i" "$ZAPRET_TARGET/$f" || rm -r "/tmp/zapret2-bkp-$i"
+			mv -f "$tmpfile" "$ZAPRET_TARGET/$f" || rm -r "$tmpfile"
 		}
 		i=$(($i+1))
 	done
+	rmdir "$tmpdir"
 }
 backup_restore_settings()
 {
