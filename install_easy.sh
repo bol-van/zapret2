@@ -411,12 +411,6 @@ blockcheck2.sh \
 luacheck.sh \
 install_easy.sh \
 install_prereq.sh \
-files/huawei/E8372/zapret-ip \
-files/huawei/E8372/unzapret-ip \
-files/huawei/E8372/run-zapret-hostlist \
-files/huawei/E8372/unzapret \
-files/huawei/E8372/zapret \
-files/huawei/E8372/run-zapret-ip \
 ipset/get_exclude.sh \
 ipset/clear_lists.sh \
 ipset/create_ipset.sh \
