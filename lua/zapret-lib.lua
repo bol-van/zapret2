@@ -10,27 +10,6 @@ NOT7=bitnot(7)
 -- xor pid,tid,sec,nsec
 math.randomseed(bitxor(getpid(),gettid(),clock_gettime()))
 
--- simulate "require" with specified path to lua file
-function require_lua_file(lua_file)
-	if type(lua_file)~="string" or #lua_file==0 then
-		error("bad lua file")
-	end
-
-	if package.loaded[lua_file] ~= nil then
-		return package.loaded[lua_file]
-	end
-
-	local chunk, err = loadfile(lua_file)
-	if not chunk then
-		error("could not load " .. lua_file .. ": " .. err)
-	end
-
-	local result = chunk()
-	package.loaded[lua_file] = (result ~= nil) and result or true
-
-	return package.loaded[lua_file]
-end
-
 -- basic desync function
 -- execute given lua code. "desync" is temporary set as global var to be accessible to the code
 -- useful for simple fast actions without writing a func
@@ -1851,6 +1830,45 @@ function writefile(filename, data)
 	if not s then
 		error("writefile: "..err)
 	end
+end
+function file_readable(path)
+	local file,err = io.open(path, "r")
+	if file then
+		file:close()
+		return true
+	end
+	return false
+end
+-- simulate "require" with specified path to lua file
+function require_lua_file(lua_file)
+	if type(lua_file)~="string" or #lua_file==0 then
+		error("bad lua file")
+	end
+
+	if package.loaded[lua_file] ~= nil then
+		return package.loaded[lua_file]
+	end
+
+	local file, gz_file
+	if file_readable(lua_file) then
+		file = lua_file
+	else
+		gz_file = lua_file..".gz"
+		if not file_readable(gz_file) then
+			error("both '"..lua_file.."' and '"..gz_file.."' are not readable")
+		end
+		file = gz_file
+	end
+	local code = z_readfile(file)
+	chunk, err = load(code,file)
+	if not chunk then
+		error("could not load "..file .. " : "..err)
+	end
+
+	local result = chunk()
+	package.loaded[lua_file] = (result ~= nil) and result or true
+
+	return package.loaded[lua_file]
 end
 
 
