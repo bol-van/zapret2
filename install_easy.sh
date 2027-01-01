@@ -377,9 +377,11 @@ copy_openwrt()
 
 	mkdir "$2/nfq2" "$2/ip2net" "$2/mdig" "$2/binaries" "$2/binaries/$ARCH" "$2/init.d" "$2/tmp" "$2/files"
 	cp -R "$1/files/fake" "$2/files"
-	cp -R "$1/common" "$1/ipset" "$1/blockcheck2.d" "$1/lua" "$2"
+	cp -R "$1/common" "$1/ipset" "$1/lua" "$2"
+	[ -d "$1/blockcheck2.d" ] && cp -R "$1/blockcheck2.d" "$2"
 	cp -R "$1/init.d/openwrt" "$1/init.d/custom.d.examples.linux" "$2/init.d"
-	cp "$1/config" "$1/config.default" "$1/install_easy.sh" "$1/uninstall_easy.sh" "$1/install_bin.sh" "$1/install_prereq.sh" "$1/blockcheck2.sh" "$2"
+	cp "$1/config" "$1/config.default" "$1/install_easy.sh" "$1/uninstall_easy.sh" "$1/install_bin.sh" "$1/install_prereq.sh" "$1/luacheck.sh" "$2"
+	[ -f "$1/blockcheck2.sh" ] && cp "$1/blockcheck2.sh" "$2"
 	cp "$BINDIR/nfqws2" "$BINDIR/ip2net" "$BINDIR/mdig" "$2/binaries/$ARCH"
 }
 
@@ -406,6 +408,7 @@ fix_perms()
 	for f in \
 install_bin.sh \
 blockcheck2.sh \
+luacheck.sh \
 install_easy.sh \
 install_prereq.sh \
 files/huawei/E8372/zapret-ip \
