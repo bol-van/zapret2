@@ -812,7 +812,7 @@ icmp)
 	local script3=string.format([[
 	}
 	chain predefrag {
-		type filter hook prerouting priority -102;
+		type filter hook output priority -402;
 		mark and 0x%08X !=0 notrack
 	}
 }]],
@@ -820,7 +820,6 @@ CHECKER.DESYNC_MARK,
 CHECKER.DESYNC_MARK)
 
 	script = table.concat({script1,script2,script3})
-print(script)
 	return process_stdin_script("nft", {"-f","-"}, script) == 0
 end
 local function nft_scheme_del()
