@@ -398,7 +398,6 @@ function process_execute(...)
 	until UNAME~="CYGWIN" or p.pid or p.errcode~=11 or tries>5 -- fix cygwin failed fork
 	return p
 end
-
 function process_execute_wait(exe, arg, stdout, stderr)
 	local p = process_execute(exe, arg, stdout, stderr)
 	if p.pid then
@@ -413,7 +412,6 @@ function process_execute_wait(exe, arg, stdout, stderr)
 	end
 	return p
 end
-
 local function process_wait_success(pid,failcode,program)
 	local pid,r2,r3 = posix_sys_wait.wait(pid)
 	if not pid then
@@ -425,6 +423,24 @@ local function process_wait_success(pid,failcode,program)
 	end
 	return pid
 end
+-- creates process and feeds something to stdin
+-- returns error code if success
+-- or nil, errcode, errmsg
+function process_stdin_script(exe, arg, script)
+	local p = process_execute(exe, arg, nil, nil, PROCESS_STD_REDIRECT)
+	if not p.pid then
+		return nil, p.errcode, p.errmsg
+	end
+	p.stdin:write(script)
+	p.stdin:close()
+
+	local pid,r2,r3 = posix_sys_wait.wait(pid)
+	if not pid then
+		return nil, r3, r2
+	end
+	return r3
+end
+
 local function mdig_wait(pid)
 	return process_wait_success(pid,"dig_failed","mdig")
 end
@@ -457,9 +473,7 @@ function mdig_resolve(l3proto, host)
 	local p = process_execute(MDIG, {"--family="..l3proto}, PROCESS_STD_REDIRECT, nil, PROCESS_STD_REDIRECT)
 	if not p.pid then return nil, p.errcode, p.errmsg end
 	p.stdin:write(host,"\n")
-	--p.stdin:flush()
 	p.stdin:close()
-
 	return mdig_result(l3proto, host, p)
 end
 -- l3proto=4|6
@@ -745,7 +759,6 @@ local function pktws_down(pktws)
 	end
 end
 
-
 -- create nft table for target check
 -- l3proto = 4|6
 -- l4proto = tcp|udp
@@ -779,14 +792,15 @@ table %s %s {
 	}
 	chain prenat {
 		type filter hook prerouting priority -102;
-		icmp type time-exceeded ct mark and 0x%08X != 0 drop
-		icmp type time-exceeded ct state invalid drop
+		%s type time-exceeded ct mark and 0x%08X != 0 drop
+		%s type time-exceeded ct state invalid drop
 ]],
 ipv,CHECKER.NFT_TABLE,
 ipv,CHECKER.NFT_TABLE,
 ipv,CHECKER.NFT_TABLE,
 l4proto,port,CHECKER.DESYNC_MARK,ipf_d,CHECKER.DESYNC_MARK,CHECKER.QNUM,
-CHECKER.DESYNC_MARK)
+icmp,CHECKER.DESYNC_MARK,
+icmp)
 
 	local script2=""
 	if l4proto=="tcp" then
@@ -799,8 +813,6 @@ CHECKER.DESYNC_MARK)
 	}
 	chain predefrag {
 		type filter hook prerouting priority -102;
-		icmp type time-exceeded ct mark and 0x%08X != 0 drop
-		icmp type time-exceeded ct state invalid drop
 		mark and 0x%08X !=0 notrack
 	}
 }]],
@@ -808,24 +820,18 @@ CHECKER.DESYNC_MARK,
 CHECKER.DESYNC_MARK)
 
 	script = table.concat({script1,script2,script3})
-
-	local p = process_execute("nft",{"-f","-"}, nil, nil, PROCESS_STD_REDIRECT)
-	if not p.pid then
-		return false
-	end
-	p.stdin:write(script)
-	p.stdin:close()
-
-	local pid,r2,r3 = posix_sys_wait.wait(pid)
-	if not pid or r3~=0 then
-		return false
-	end
-
-	return true
+print(script)
+	return process_stdin_script("nft", {"-f","-"}, script) == 0
 end
 local function nft_scheme_del()
-	process_execute_wait("nft",{"delete table ip",CHECKER.NFT_TABLE}, nil, PROCESS_STD_NULL) -- 2>/dev/null
-	process_execute_wait("nft",{"delete table ip6",CHECKER.NFT_TABLE}, nil, PROCESS_STD_NULL) -- 2>/dev/null
+	local script=string.format([[
+table ip %s
+table ip6 %s
+delete table ip %s
+delete table ip6 %s
+]], CHECKER.NFT_TABLE,CHECKER.NFT_TABLE,CHECKER.NFT_TABLE,CHECKER.NFT_TABLE)
+
+	return process_stdin_script("nft", {"-f","-"}, script) == 0
 end
 
 local function ipfw_scheme_del()
