@@ -1094,7 +1094,8 @@ local function curl_standard_quic(target, working, param)
 	ok = false
 	for i,pos in ipairs{8,16,32,64} do
 		ok = strategy_curl_single_tester(target, working, array_append(PAYLOAD_FILTER[param.proto],
-		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos)
+		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos),
+		  "--lua-desync=drop"
 		  )) or ok
 		if ok and target.scanlevel~="force" then break end
 	end
@@ -1103,7 +1104,8 @@ local function curl_standard_quic(target, working, param)
 	for i,pos in ipairs{8,16,32,64} do
 		ok = strategy_curl_single_tester(target, working, array_append(blob,PAYLOAD_FILTER[param.proto],
 		  string.format("--lua-desync=fake:blob=%s:repeats=%u",fake,param.v.FAKE_REPEATS),
-		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos)
+		  string.format("--lua-desync=send:ipfrag:ipfrag_pos_udp=%u",pos),
+		  "--lua-desync=drop"
 		  )) or ok
 		if ok and target.scanlevel~="force" then break end
 	end
