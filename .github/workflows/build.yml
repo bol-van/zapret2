@@ -53,6 +53,9 @@ jobs:
         with:
           path: zapret2
 
+      - name: Select fastest Ubuntu mirror
+        uses: vegardit/fast-apt-mirror.sh@v1
+
       - name: Set up build tools
         env:
           ARCH: ${{ matrix.arch }}
@@ -60,14 +63,15 @@ jobs:
           REPO: ${{ matrix.arch == 'lexra' && matrix.repo || 'bol-van/musl-cross' }}
           DIR: ${{ matrix.arch == 'lexra' && matrix.dir || matrix.tool }}
         run: |
+          echo 'path-exclude /usr/share/man/*' | sudo tee /etc/dpkg/dpkg.cfg.d/01_nodoc
           sudo dpkg --add-architecture i386
           sudo apt update -qq
           if [[ "$ARCH" == lexra ]]; then
-            sudo apt install -y pigz libcap-dev libc6:i386 zlib1g:i386
+            sudo apt install --no-install-recommends -y pigz libcap-dev libc6:i386 zlib1g:i386
             URL=https://github.com/$REPO/raw/refs/heads/master/$DIR.txz
           else
             # luajit buildvm requires 32 bit executable on host platform for 32 bit cross targets
-            sudo apt install -y pigz libcap-dev libc6-dev gcc-multilib
+            sudo apt install --no-install-recommends -y pigz libcap-dev libc6-dev gcc-multilib 
             URL=https://github.com/$REPO/releases/download/latest/$TOOL.tar.xz
           fi
           mkdir -p $HOME/tools
@@ -214,12 +218,16 @@ jobs:
         with:
           path: zapret2
 
+      - name: Select fastest Ubuntu mirror
+        uses: vegardit/fast-apt-mirror.sh@v1
+
       - name: Set up build tools
         run: |
+          echo 'path-exclude /usr/share/man/*' | sudo tee /etc/dpkg/dpkg.cfg.d/01_nodoc
           sudo dpkg --add-architecture i386
           sudo apt update -qq
           # luajit buildvm requires 32 bit executable on host platform for 32 bit cross targets
-          sudo apt install -y gcc-multilib
+          sudo apt install --no-install-recommends -y gcc-multilib
 
       - name: Build
         env:
@@ -591,10 +599,11 @@ jobs:
           zip -9qr ${{ env.repo_dir }}.zip ${{ env.repo_dir }}
           (
             cd ${{ env.repo_dir }}
-            rm -rf binaries/{android*,freebsd*,win*} \
+            rm -rf binaries/{android*,freebsd*,win*,linux-mips64,linux-lexra,linux-riscv64,linux-x86,linux-ppc} \
                    init.d/{openrc,pfsense,runit,s6,systemd,windivert.filter.examples} \
-                   nfq2 ip2net mdig docs Makefile
-            pigz -11 lua/*.lua
+                   lua/zapret-pcap.lua lua/zapret-obfs.lua lua/zapret-tests.lua \
+                   nfq2 ip2net mdig docs Makefile blockcheck2.sh blockcheck2.d
+            pigz -11 lua/*.lua lua/checker/*.lua
           )
           tar --owner=0 --group=0 -c ${{ env.repo_dir }} | pigz -11 >${{ env.repo_dir }}-openwrt-embedded.tar.gz
 
