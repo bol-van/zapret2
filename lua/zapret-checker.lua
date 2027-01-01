@@ -1635,6 +1635,8 @@ local function prepare_fwtype()
 		CHECKER.FWTYPE="ipfw"
 	elseif UNAME=="CYGWIN" then
 		CHECKER.FWTYPE="windivert"
+	else
+		error("unsupported os")
 	end
 end
 
