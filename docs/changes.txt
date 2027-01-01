@@ -399,3 +399,4 @@ v0.9.4.3
 * nfqws2: --ready-fd
 * zapret-lib: sysname, array_append, table_append, tokenize
 * zapret-checker
+* github: remove rarely used binary architectures, lua files and blockcheck2 from embedded release
