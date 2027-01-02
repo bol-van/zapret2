@@ -400,4 +400,4 @@ v0.9.4.3
 * zapret-lib: sysname, array_append, table_append, tokenize
 * zapret-checker
 * github: remove rarely used binary architectures, lua files and blockcheck2 from embedded release
-* github: use latest tag of openresty luajit rolling release
+* github, builder-linux: use latest tag of openresty luajit rolling release

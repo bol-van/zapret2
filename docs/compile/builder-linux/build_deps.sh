@@ -7,6 +7,7 @@ EXEDIR="$(cd "$EXEDIR"; pwd)"
 
 dl_deps()
 {
+	local TAG
 	[ -d "$DEPS" ] || mkdir -p "$DEPS"
 	(
 	cd "$DEPS"
@@ -20,8 +21,11 @@ dl_deps()
 		curl $CURL_OPT -Lo - https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_NG_VER}.tar.gz | tar -xz || exit 5
 	exists_dir zlib-${ZLIB_VER} ||
 		curl $CURL_OPT -Lo - https://zlib.net/fossils/zlib-${ZLIB_VER}.tar.gz | tar -xz || exit 5
-	exists_dir luajit2-* ||
-		curl $CURL_OPT -Lo - https://github.com/openresty/luajit2/archive/refs/tags/v${LUAJIT_RELEASE}.tar.gz | tar -xz || exit 5
+	exists_dir luajit2-* || {
+		TAG=$(curl -SsLo - "https://api.github.com/repos/openresty/luajit2/tags" | grep -oE '"name":\s*"v2\.1-[0-9]{8}"' | head -n 1 | cut -d'"' -f4)
+		[ -n "$TAG" ] || TAG=v$LUAJIT_RELEASE_DEFAULT
+		curl $CURL_OPT -Lo - https://github.com/openresty/luajit2/archive/refs/tags/$TAG.tar.gz | tar -xz || exit 5
+	}
 	exists_dir lua-* ||
 		curl $CURL_OPT -Lo - https://www.lua.org/ftp/lua-${LUA_RELEASE}.tar.gz | tar -xz || exit 5
 	)
