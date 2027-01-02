@@ -88,13 +88,11 @@ jobs:
           LUA_VER: 5.5
           LUA_RELEASE: 5.5.1
           LUAJIT_VER: 2.1
-          LUAJIT_RELEASE: 2.1-20250826
           LUAJIT_LUAVER: 5.1
           MINSIZE: -flto=auto -ffunction-sections -fdata-sections
           LDMINSIZE: -Wl,--gc-sections -flto=auto
-          #current toolchain's musl is not PIC.  will be broken by upx
-          #PIC: -fpic
         run: |
+          export MAKEFLAGS=-j$(nproc)
           DEPS_DIR=$GITHUB_WORKSPACE/deps
           export CC="$TARGET-gcc"
           export LD=$TARGET-ld
@@ -132,7 +130,13 @@ jobs:
             LLIB="-L${DEPS_DIR}/lib -llua"
           else
             # luajit
-            wget -qO- https://github.com/openresty/luajit2/archive/refs/tags/v${LUAJIT_RELEASE}.tar.gz | tar -xz
+            LATEST_TAG=$(git ls-remote --tags --refs "https://github.com/openresty/luajit2.git" | awk -F/ '{print $NF}' | grep -E '^v2\.1-[0-9]{8}$' | sort -V | tail -n 1)
+
+            echo "Downloading tag: $LATEST_TAG"
+            mkdir luajit
+            wget -q "https://github.com/openresty/luajit2/archive/refs/tags/${LATEST_TAG}.tar.gz" -O luajit2.tar.gz
+            tar -xzf luajit2.tar.gz -C luajit --strip-components=1
+
             case "$ARCH" in
               *64*)
                 HOSTCC="cc"
@@ -142,7 +146,7 @@ jobs:
             esac
             echo ARCH=$ARCH SYSMALLOC=$SYSMALLOC
             (
-              cd luajit2-*
+              cd luajit
               make BUILDMODE=static XCFLAGS="$SYSMALLOC -DLUAJIT_DISABLE_FFI" HOST_CC="$HOSTCC" CROSS= CC="$CC" TARGET_AR="$AR rcus" TARGET_STRIP=$STRIP TARGET_CFLAGS="$CPU $MINSIZE $CFLAGS" TARGET_LDFLAGS="$CPU $LDMINSIZE $LDFLAGS" -j$(nproc)
               make install PREFIX= DESTDIR=$DEPS_DIR
             )
@@ -236,11 +240,11 @@ jobs:
           TARGET: ${{ matrix.target }}
           GH_TOKEN: ${{ github.token }}
           LUAJIT_VER: 2.1
-          LUAJIT_RELEASE: 2.1-20250826
           LUAJIT_LUAVER: 5.1
           MINSIZE: -Oz -flto=auto -ffunction-sections -fdata-sections
           LDMINSIZE: -Wl,--gc-sections -flto=auto
         run: |
+          export MAKEFLAGS=-j$(nproc)
           DEPS_DIR=$GITHUB_WORKSPACE/deps
           export TOOLCHAIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64
           export CC="$TOOLCHAIN/bin/clang --target=$TARGET$API"
@@ -263,7 +267,13 @@ jobs:
           esac
 
           # luajit
-          wget -qO- https://github.com/openresty/luajit2/archive/refs/tags/v${LUAJIT_RELEASE}.tar.gz | tar -xz
+          LATEST_TAG=$(git ls-remote --tags --refs "https://github.com/openresty/luajit2.git" | awk -F/ '{print $NF}' | grep -E '^v2\.1-[0-9]{8}$' | sort -V | tail -n 1)
+
+          echo "Downloading tag: $LATEST_TAG"
+          mkdir luajit
+          wget -q "https://github.com/openresty/luajit2/archive/refs/tags/${LATEST_TAG}.tar.gz" -O luajit2.tar.gz
+          tar -xzf luajit2.tar.gz -C luajit --strip-components=1
+
           case "$ABI" in
             *64*)
               HOSTCC="cc"
@@ -272,7 +282,7 @@ jobs:
               HOSTCC="cc -m32"
           esac
           (
-            cd luajit2-*
+            cd luajit
             make BUILDMODE=static XCFLAGS="$SYSMALLOC -DLUAJIT_DISABLE_FFI" HOST_CC="$HOSTCC" CROSS= CC="$CC" TARGET_AR="$AR rcus" TARGET_STRIP=$STRIP TARGET_CFLAGS="$CPU $MINSIZE $CFLAGS" TARGET_LDFLAGS="$LDMINSIZE $LDFLAGS" -j$(nproc)
             make install PREFIX= DESTDIR=$DEPS_DIR
           )
@@ -323,7 +333,6 @@ jobs:
     env:
       DEPS_DIR: /workdir/deps
       LUAJIT_VER: 2.1
-      LUAJIT_RELEASE: 2.1-20250826
       LUAJIT_LUAVER: 5.1
     strategy:
       matrix:
@@ -339,7 +348,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install packages
-        run: apk add xz tar build-base
+        run: apk add xz tar build-base git
 
       - name: Build luajit
         env:
@@ -350,10 +359,16 @@ jobs:
           MINSIZE: -Os -flto=auto -ffunction-sections -fdata-sections
           LDMINSIZE: -Wl,--gc-sections -flto=auto
         run: |
+          export MAKEFLAGS=-j$(nproc)
+          LATEST_TAG=$(git ls-remote --tags --refs "https://github.com/openresty/luajit2.git" | awk -F/ '{print $NF}' | grep -E '^v2\.1-[0-9]{8}$' | sort -V | tail -n 1)
 
-          wget -qO- https://github.com/openresty/luajit2/archive/refs/tags/v${LUAJIT_RELEASE}.tar.gz | tar -xz
+          echo "Downloading tag: $LATEST_TAG"
+          mkdir luajit
+          wget -q "https://github.com/openresty/luajit2/archive/refs/tags/${LATEST_TAG}.tar.gz" -O luajit2.tar.gz
+          tar -xzf luajit2.tar.gz -C luajit --strip-components=1
+
           (
-            cd luajit2-*
+            cd luajit
             make BUILDMODE=static XCFLAGS="$PIC -DLUAJIT_USE_SYSMALLOC -DLUAJIT_DISABLE_FFI" HOST_CC=gcc CC=$CC TARGET_CFLAGS="$MINSIZE $CFLAGS $PIC" TARGET_LDFLAGS="$LDMINSIZE $LDFLAGS"
             make install PREFIX= DESTDIR=$DEPS_DIR
           )
@@ -395,16 +410,20 @@ jobs:
         with:
           path: zapret2
 
-      - name: Restore psmisc from cache
-        id: cache-restore-psmisc
-        uses: actions/cache/restore@v4
+      - name: Cache Cygwin
+        id: cache-cygwin
+        uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/psmisc
-          key: psmisc-${{ matrix.arch }}
+          path: C:\cygwin
+          key: cygwin-${{ matrix.arch }}
+
+      - name: Add Cygwin to PATH
+        shell: pwsh
+        run: echo "C:\cygwin\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Set up Cygwin
+        if: steps.cache-cygwin.outputs.cache-hit != 'true'
         env:
-          PACKAGES: ${{ steps.cache-restore-psmisc.outputs.cache-hit != 'true' && 'cygport gettext-devel libiconv-devel libncurses-devel' || null }}
           MINGW_PKG: ${{ matrix.arch == 'x86_64' && 'mingw64-x86_64-gcc-core' || 'mingw64-i686-gcc-core' }}
         uses: cygwin/cygwin-install-action@v4
         with:
@@ -418,11 +437,21 @@ jobs:
             zip
             unzip
             wget
+            cygport
+            gettext-devel
+            libiconv-devel
+            libncurses-devel
             ${{ env.MINGW_PKG }}
-            ${{ env.PACKAGES }}
+
+      - name: Cache psmisc
+        id: cache-psmisc
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/psmisc
+          key: psmisc-${{ matrix.arch }}
 
       - name: Build psmisc
-        if: steps.cache-restore-psmisc.outputs.cache-hit != 'true'
+        if: steps.cache-psmisc.outputs.cache-hit != 'true'
         env:
           #URL: https://mirrors.kernel.org/sourceware/cygwin/x86_64/release/psmisc/psmisc-23.4-4-src.tar.xz
           URL: https://mirror.yandex.ru/mirrors/ftp.cygwin.com/x86_64/release/psmisc/psmisc-23.4-4-src.tar.xz
@@ -430,17 +459,10 @@ jobs:
         run: >-
           export MAKEFLAGS=-j$(nproc) &&
           mkdir -p psmisc && cd psmisc &&
-          wget -qO- ${URL} | tar -xJ &&
+          curl -Lo - ${URL} | tar -xJ &&
           cd psmisc-*.src &&
           echo CYGCONF_ARGS+=\" --disable-dependency-tracking --disable-nls\" >> psmisc.cygport &&
           cygport psmisc.cygport prep compile install
-
-      - name: Save psmisc to cache
-        if: steps.cache-restore-psmisc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ github.workspace }}/psmisc
-          key: psmisc-${{ matrix.arch }}
 
       - name: Build ip2net, mdig
         env:
@@ -455,17 +477,19 @@ jobs:
 
       - name: Build luajit
         env:
-          LUAJIT_RELEASE: 2.1-20250826
           MINSIZE: -Os -flto=auto -ffunction-sections -fdata-sections
           LDMINSIZE: -Wl,--gc-sections -flto=auto
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: C:\cygwin\bin\bash.exe -eo pipefail '{0}'
         run: >-
           export MAKEFLAGS=-j$(nproc) &&
-          wget -q https://github.com/openresty/luajit2/archive/refs/tags/v${LUAJIT_RELEASE}.tar.gz &&
-          tar -xzf v${LUAJIT_RELEASE}.tar.gz &&
-          rm -f v${LUAJIT_RELEASE}.tar.gz &&
-          make -C luajit2-${LUAJIT_RELEASE} BUILDMODE=static XCFLAGS="-DLUAJIT_USE_SYSMALLOC -DLUAJIT_DISABLE_FFI -ffat-lto-objects" TARGET_CFLAGS="$MINSIZE $CFLAGS" TARGET_LDFLAGS="$LDMINSIZE $LDFLAGS" &&
-          make -C luajit2-${LUAJIT_RELEASE} install
+          LATEST_TAG=$(curl -Lo - "https://api.github.com/repos/openresty/luajit2/tags" | grep -oE '"name":\s*"v2\.1-[0-9]{8}"' | head -n 1 | cut -d'"' -f4) &&
+          echo "Downloading tag: $LATEST_TAG" &&
+          mkdir luajit &&
+          curl -Lo luajit2.tar.gz "https://github.com/openresty/luajit2/archive/refs/tags/${LATEST_TAG}.tar.gz" &&
+          tar -xzf luajit2.tar.gz -C luajit --strip-components=1 &&
+          make -C luajit BUILDMODE=static XCFLAGS="-DLUAJIT_USE_SYSMALLOC -DLUAJIT_DISABLE_FFI -ffat-lto-objects" TARGET_CFLAGS="$MINSIZE $CFLAGS" TARGET_LDFLAGS="$LDMINSIZE $LDFLAGS" &&
+          make -C luajit install
 
       - name: Build winws
         env:
@@ -485,7 +509,7 @@ jobs:
         shell: C:\cygwin\bin\bash.exe -e '{0}'
         run: >-
           cp -a -t output psmisc/psmisc-*.src/psmisc-*/inst/usr/bin/killall.exe /usr/bin/cygwin1.dll &&
-          wget -O WinDivert.zip https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip &&
+          curl -Lo WinDivert.zip https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip &&
           unzip -j WinDivert.zip "*/${DIR}/WinDivert.dll" "*/${DIR}/WinDivert${BITS}.sys" -d output &&
           peflags --dynamicbase=true output/WinDivert.dll &&
           zip zapret2-win-${{ matrix.arch }}.zip -j output/*
